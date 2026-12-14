@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Repaso de partidas</title>
+<meta name="claude:search" content="App de ajedrez gratuita en español: juega contra bots de distintos niveles, juega con un entrenador que comenta y habla en voz alta cada jugada, y analiza tus partidas con Stockfish con clasificación de jugadas (brillante, mejor, libro, error, garrafal) y precisión. Guarda el historial de partidas analizadas, ordenado por fecha o de la mejor a la peor, con estadísticas de progreso. Tablero oscuro con sonidos de movimiento, captura y enroque.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#24262c">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1b1c20;--side:#24262c;--card:#2e3138;--card2:#373b43;--ink:#eeece6;--mute:#a3a7b0;--line:#3c4048;--acc:#6cc3e0;--acc2:#e5785a;--hl:#f2d15c;
+--lt:#e6e0cf;--dk:#5d7a8c;
+--brilliant:#1bada6;--great:#5c8bd6;--best:#5ea83a;--excellent:#80b64a;--good:#93a77f;--book:#a88865;--inaccuracy:#e0b22b;--mistake:#ee8a2c;--miss:#e05a7a;--blunder:#d63a2f;--forced:#8b93a1}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.1;margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;padding:0 14px}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#10232b;font-weight:700}
+button.ghost{background:transparent}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+select,input,textarea{background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:16px;padding:10px 12px}
+header{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--side);position:sticky;top:0;z-index:5}
+header a.brand{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;font:800 21px Outfit}
+header .sp{flex:1}
+header nav{display:flex;gap:6px}
+header nav button{min-height:40px;font-size:14px}
+main{max-width:1240px;margin:0 auto;padding:18px 16px 40px}
+.view{display:none}.view.on{display:block}
+.hide{display:none!important}
+
+/* inicio */
+.home{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:24px;align-items:start}
+@media(max-width:900px){.home{grid-template-columns:minmax(0,1fr)}}
+.menu{background:var(--side);border-radius:18px;padding:18px;display:grid;gap:12px}
+.menu h2{font-size:clamp(30px,4vw,44px);text-align:center;padding:8px 0 6px}
+.mcard{all:unset;cursor:pointer;display:grid;grid-template-columns:58px minmax(0,1fr);gap:14px;align-items:center;background:var(--card);border-radius:14px;padding:16px 18px;border:1px solid transparent}
+.mcard:hover,.mcard:focus-visible{background:var(--card2);border-color:var(--acc)}
+.mcard b{font:700 22px Outfit;display:block}
+.mcard>span>span{color:var(--mute);font-size:14px}.mcard b{color:var(--ink)}
+.mlinks{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding-top:4px}
+.mlinks button{background:transparent;border-color:transparent;font-weight:600;display:flex;align-items:center;gap:8px}
+.mlinks button:hover{border-color:var(--line)}
+
+/* tablero */
+.play{display:grid;grid-template-columns:minmax(0,620px) minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:960px){.play{grid-template-columns:minmax(0,1fr)}}
+.boardwrap{display:flex;gap:8px}
+.evalbar{width:22px;border-radius:6px;overflow:hidden;background:#2b2d33;position:relative;flex:none;box-shadow:inset 0 0 0 1px var(--line)}
+.evalbar i{position:absolute;left:0;right:0;bottom:0;background:#f3f1ec;transition:height .35s}
+.evalbar b{position:absolute;left:0;right:0;font:700 10px Inter;text-align:center;z-index:1}
+.board{width:100%;aspect-ratio:1;display:block;border-radius:6px;user-select:none;touch-action:none}
+.pl{display:flex;align-items:center;gap:10px;padding:8px 2px;font-weight:600}
+.pl .av{width:38px;height:38px}
+.pl small{color:var(--mute);font-weight:400}
+.pl .sp{flex:1}
+.pl .capt{font-size:13px;color:var(--mute)}
+.ctrls{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+.ctrls button{flex:1 1 auto;font-size:15px}
+.ctrls button.nav{font-size:20px}
+.side{background:var(--side);border-radius:18px;padding:16px;display:grid;gap:14px}
+.card{background:var(--card);border-radius:14px;padding:14px}
+.coach{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:start}
+.av{width:52px;height:52px;border-radius:50%;display:block;flex:none}
+.bubble{background:var(--card2);border-radius:4px 14px 14px 14px;padding:12px 14px;min-height:52px}
+.bubble .who{font-size:13px;color:var(--mute);margin-bottom:2px}
+.cls{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.dot{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:#fff;font:700 11px Inter;flex:none}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.acts button{min-height:40px;font-size:14px}
+.ai{margin-top:10px;white-space:pre-wrap;border-top:1px solid var(--line);padding-top:10px}
+.ai:empty{display:none}
+.ask{display:flex;gap:8px;margin-top:10px}
+.ask input{flex:1}
+.mic.on{background:var(--acc2);border-color:var(--acc2);color:#fff}
+.moves{max-height:300px;overflow:auto;display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);gap:2px 6px;font-size:15px;position:relative}
+.moves .n{color:var(--mute);text-align:right;padding:5px 4px}
+.mv{all:unset;cursor:pointer;padding:4px 8px;border-radius:8px;display:flex;align-items:center;gap:6px}
+.mv:hover{background:var(--card2)}
+.mv.on{background:var(--acc);color:#10232b;font-weight:700}
+.mv .dot{width:17px;height:17px;font-size:9px}
+.graph{width:100%;height:100px;display:block;cursor:pointer;border-radius:8px;margin-top:12px}
+.opening{font-size:14px;color:var(--mute);min-height:20px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:6px 8px;text-align:center;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:start}
+.big{font:800 36px Outfit}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.tips li{margin-bottom:6px}
+
+/* elegir bot */
+.pick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:22px;align-items:start}
+@media(max-width:900px){.pick{grid-template-columns:minmax(0,1fr)}}
+.bots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.bot{all:unset;cursor:pointer;background:var(--card);border-radius:14px;padding:14px;display:grid;justify-items:center;gap:6px;text-align:center;border:2px solid transparent}
+.bot:hover{background:var(--card2)}
+.bot.on{border-color:var(--acc);background:var(--card2)}
+.bot .av{width:72px;height:72px}
+.bot b{font:700 18px Outfit}
+.bot small{color:var(--mute)}
+.seg{display:flex;background:var(--card);border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:transparent;min-height:40px}
+.seg button.on{background:var(--acc);color:#10232b;font-weight:700}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+
+/* historial / stats */
+.hist{display:grid;gap:10px}
+.hrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;align-items:center;background:var(--card);border-radius:14px;padding:10px 14px}
+.hrow .res{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font:800 15px Outfit;color:#fff}
+.hrow .t b{display:block}
+.hrow .t small{color:var(--mute)}
+.hrow .acc{font:800 24px Outfit;text-align:right}
+.hrow .acc small{display:block;font:400 12px Inter;color:var(--mute)}
+.hrow button{min-height:38px;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpis .card small{color:var(--mute)}
+.trend{display:flex;align-items:end;gap:4px;height:140px;padding-top:10px}
+.trend i{flex:1;max-width:42px;background:var(--acc);border-radius:4px 4px 0 0;min-height:3px}
+textarea{width:100%;min-height:170px;resize:vertical;font:14px/1.4 ui-monospace,Menlo,monospace}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:10px}
+.row>*{flex:1 1 150px}
+.prog{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:12px}
+.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.err{color:#ff8a7a;font-weight:600}
+.dlg{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:20}
+.dlg>.card{max-width:460px;width:100%;background:var(--side);padding:20px}
+.promo{display:flex;gap:8px;justify-content:center}
+.promo button{width:72px;height:72px;padding:4px;background:var(--lt)}
+.promo svg{width:100%;height:100%}
+footer{font-size:13px;color:var(--mute);text-align:center;padding:20px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card2);padding:10px 16px;border-radius:10px;z-index:30;box-shadow:0 6px 20px #0008}
+.speaking{animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #6cc3e055}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#inicio"><svg width="30" height="30" viewBox="0 0 40 40"><use href="#wn"/></svg>Repaso</a>
+  <span class="sp"></span>
+  <nav>
+    <button id="hInstall" class="pri hide">Instalar app</button>
+    <button id="hHist">Historial</button>
+    <button id="hSet">Ajustes</button>
+  </nav>
+</header>
+
+<main>
+<!-- ============ INICIO ============ -->
+<section class="view" id="v-inicio">
+  <div class="home">
+    <div><svg class="board" id="homeBoard" viewBox="0 0 320 320" aria-label="Tablero"></svg></div>
+    <div class="menu">
+      <h2>Jugar ajedrez</h2>
+      <button class="mcard" data-go="bots"><svg width="58" height="58" viewBox="0 0 58 58"><rect x="9" y="10" width="40" height="32" rx="8" fill="#6cc3e0"/><rect x="15" y="16" width="28" height="18" rx="5" fill="#10232b"/><circle cx="23" cy="25" r="3" fill="#6cc3e0"/><circle cx="35" cy="25" r="3" fill="#6cc3e0"/><rect x="24" y="42" width="10" height="5" fill="#9aa"/><rect x="17" y="47" width="24" height="4" rx="2" fill="#9aa"/></svg><span><b>Jugar contra bots</b><span>Seis rivales, de principiante a maestro</span></span></button>
+      <button class="mcard" data-go="coach"><svg width="58" height="58" viewBox="0 0 58 58"><circle cx="29" cy="29" r="25" fill="#e5785a"/><circle cx="29" cy="24" r="10" fill="#f6d2b8"/><path d="M13 48c3-9 9-12 16-12s13 3 16 12" fill="#f6d2b8"/><path d="M19 20c2-8 18-9 20 0" fill="#3a2a22"/><rect x="38" y="30" width="14" height="10" rx="4" fill="#fff"/><path d="M41 40l-2 4 6-4z" fill="#fff"/></svg><span><b>Jugar con entrenador</b><span>Aprende mientras juegas: te habla en cada jugada</span></span></button>
+      <button class="mcard" data-go="analizar"><svg width="58" height="58" viewBox="0 0 58 58"><rect x="8" y="8" width="42" height="42" rx="8" fill="#5ea83a"/><path d="M14 40l9-10 7 6 13-16" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="43" cy="20" r="3.5" fill="#fff"/></svg><span><b>Analizar partida</b><span>Pega el PGN de chess.com o Lichess</span></span></button>
+      <div class="mlinks">
+        <button data-go="historial"><svg width="22" height="22" viewBox="0 0 22 22"><rect x="3" y="4" width="16" height="15" rx="3" fill="#e0b22b"/><rect x="6" y="8" width="10" height="2" fill="#5a4410"/><rect x="6" y="12" width="7" height="2" fill="#5a4410"/></svg>Historial de partidas</button>
+        <button data-go="estadisticas"><svg width="22" height="22" viewBox="0 0 22 22"><rect x="3" y="11" width="4" height="8" fill="#e0b22b"/><rect x="9" y="6" width="4" height="13" fill="#e0b22b"/><rect x="15" y="3" width="4" height="16" fill="#e0b22b"/></svg>Estadísticas</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ELEGIR BOT ============ -->
+<section class="view" id="v-bots">
+  <div class="pick">
+    <div>
+      <h2 style="font-size:36px;margin-bottom:14px" id="pickTitle">Elige un bot</h2>
+      <div class="bots" id="botList"></div>
+    </div>
+    <div class="side">
+      <div class="coach"><span id="pickAv"></span><div class="bubble"><div class="who" id="pickName"></div><div id="pickLine"></div></div></div>
+      <div id="coachPick" class="hide">
+        <label class="f">Tu entrenador<select id="coachSel"></select></label>
+      </div>
+      <div>
+        <div class="f" style="font-size:13px;color:var(--mute);margin-bottom:4px">Juegas con</div>
+        <div class="seg" id="colorSeg"><button data-c="w" class="on">Blancas</button><button data-c="r">Al azar</button><button data-c="b">Negras</button></div>
+      </div>
+      <button class="pri" id="bStart" style="font-size:18px;min-height:52px">Jugar</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PARTIDA / REVISIÓN ============ -->
+<section class="view" id="v-game">
+  <div class="play">
+    <div>
+      <div class="pl"><span id="topAv"></span><span id="topName"></span><span class="sp"></span><span class="capt" id="topInfo"></span></div>
+      <div class="boardwrap">
+        <div class="evalbar" id="evalbar"><i id="evalfill"></i><b id="evaltxt"></b></div>
+        <svg class="board" id="board" viewBox="0 0 320 320" role="img" aria-label="Tablero"></svg>
+      </div>
+      <div class="pl"><span id="botAv"></span><span id="botName"></span><span class="sp"></span><span class="capt" id="botInfo"></span></div>
+      <div class="ctrls">
+        <button class="nav" id="bFirst" aria-label="Inicio">«</button>
+        <button class="nav" id="bPrev" aria-label="Anterior">‹</button>
+        <button class="nav" id="bNext" aria-label="Siguiente">›</button>
+        <button class="nav" id="bLast" aria-label="Final">»</button>
+        <button class="nav" id="bFlip" aria-label="Girar tablero">⇅</button>
+      </div>
+      <svg class="graph hide" id="graph" aria-label="Gráfica de evaluación"></svg>
+    </div>
+
+    <div class="side">
+      <div class="opening" id="opening"></div>
+      <div class="coach" id="coachBox">
+        <span id="cAv"></span>
+        <div>
+          <div class="bubble" id="bubble"><div class="who" id="who"></div><div id="say"></div><div class="ai" id="ai"></div></div>
+          <div class="acts">
+            <button id="bHint" class="hide">Pista</button>
+            <button id="bUndo" class="hide">Deshacer</button>
+            <button id="bBest" class="hide">Ver mejor jugada</button>
+            <button id="bLine" class="hide">Ver la línea</button>
+            <button id="bMore" class="hide">Explícamelo más</button>
+            <button id="bSpeak" class="hide">Escuchar</button>
+          </div>
+          <form class="ask hide" id="askF"><button type="button" class="mic hide" id="bMic" aria-label="Hablar con el entrenador">Hablar</button><input id="askI" placeholder="Pregunta al entrenador"><button class="pri">Enviar</button></form>
+        </div>
+      </div>
+      <div class="card">
+        <div class="moves" id="moves"></div>
+      </div>
+      <div class="ctrls" id="playCtrls">
+        <button id="bResign">Rendirse</button>
+        <button id="bNewGame">Nueva partida</button>
+      </div>
+      <div class="ctrls hide" id="endCtrls">
+        <button class="pri" id="bReview">Revisar partida</button>
+        <button id="bAgain">Revancha</button>
+      </div>
+      <div class="card hide" id="sum"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ANALIZAR ============ -->
+<section class="view" id="v-analizar">
+  <div class="home">
+    <div>
+      <h2 style="font-size:clamp(32px,5vw,48px);margin-bottom:14px">Pega tu partida y aprende de cada jugada</h2>
+      <p style="color:var(--mute)">En chess.com abre la partida, pulsa <b>Compartir</b>, copia el <b>PGN</b> y pégalo aquí. También puedes soltar un archivo .pgn en la página. El análisis se hace en tu navegador, gratis y sin límites.</p>
+    </div>
+    <div class="side">
+      <textarea id="pgn" placeholder="[Event &quot;Live Chess&quot;]&#10;[White &quot;...&quot;]&#10;1. e4 e5 2. Nf3 ..."></textarea>
+      <div class="row">
+        <label class="f">Profundidad<select id="depth"><option value="11">Rápido</option><option value="14" selected>Normal</option><option value="17">Profundo</option></select></label>
+      </div>
+      <div class="row">
+        <button class="pri" id="bGo" style="flex:2 1 200px">Analizar partida</button>
+        <button id="bSample">Probar con un ejemplo</button>
+      </div>
+      <p id="msg" class="err hide"></p>
+      <div id="progWrap" class="hide"><div class="prog"><i id="prog"></i></div><p id="progTxt" style="font-size:14px;color:var(--mute);margin:6px 0 0"></p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HISTORIAL ============ -->
+<section class="view" id="v-historial">
+  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
+    <h2 style="font-size:36px;flex:1">Historial de partidas</h2>
+    <div class="seg" id="histSeg" style="flex:0 1 380px"><button data-s="date" class="on">Por fecha</button><button data-s="best">De mejor a peor</button></div>
+  </div>
+  <p id="histNote" style="color:var(--mute);margin-top:0"></p>
+  <div class="hist" id="hist"></div>
+</section>
+
+<!-- ============ ESTADÍSTICAS ============ -->
+<section class="view" id="v-estadisticas">
+  <h2 style="font-size:36px;margin-bottom:14px">Tus estadísticas</h2>
+  <div id="stats"></div>
+</section>
+</main>
+
+<div class="dlg hide" id="dSet"><div class="card">
+  <h3 style="margin-bottom:12px">Ajustes</h3>
+  <div class="row"><label class="f">Tu nombre<input id="sName" autocomplete="off"></label><label class="f">Tu usuario de chess.com o Lichess<input id="sUser" autocomplete="off"></label></div>
+  <div class="row"><label class="f">Entrenador<select id="sPersona"></select></label><label class="f">Voz del entrenador<select id="sVoice"><option value="all">Habla en cada jugada</option><option value="key">Solo jugadas importantes</option><option value="off">Apagada</option></select></label></div>
+  <div class="row"><label class="f">Tablero<select id="sTheme"><option value="pizarra">Pizarra</option><option value="madera">Madera</option><option value="verde">Verde</option><option value="marmol">Mármol</option><option value="noche">Noche</option></select></label><label class="f">Notación<select id="sNota"><option value="es">Española (C, A, T, D, R)</option><option value="en">Inglesa (N, B, R, Q, K)</option></select></label></div>
+  <div class="row"><label class="f">Sonidos<select id="sSound"><option value="1">Activados</option><option value="0">Silencio</option></select></label></div>
+  <div class="row"><button class="pri" id="bSetOk">Listo</button></div>
+</div></div>
+
+<div class="dlg hide" id="dPromo"><div class="card"><h3 style="margin-bottom:12px;text-align:center">Coronar</h3><div class="promo" id="promo"></div></div></div>
+<div class="dlg hide" id="dEnd"><div class="card" style="text-align:center"><h2 id="endTitle" style="font-size:34px"></h2><p id="endTxt" style="color:var(--mute)"></p><div class="row"><button class="pri" id="dReview">Revisar partida</button><button id="dClose">Ver tablero</button></div></div></div>
+<div class="toast hide" id="toast"></div>
+
+<footer>Motor: Stockfish 18 (GPLv3) vía stockfish.js · Piezas: Cburnett, CC BY-SA 3.0 · Aperturas: lichess chess-openings (CC0) · Reglas: chess.js. App independiente, sin relación con chess.com ni Lichess.</footer>
+
+<svg width="0" height="0" style="position:absolute"><defs> <g id="wk" stroke-linecap="round" stroke-linejoin="round" transform="translate(5.000000, 5.000000)" stroke="#000000" stroke-width="1.5"> <line x1="15" y1="4.96764706" x2="15" y2="0"/> <line x1="12.8571429" y1="1.76470588" x2="17.1428571" y2="1.76470588"/> <path d="M17.5714286,7.5 C17.5714286,7.5 16.7142857,5.29411765 15,5.29411765 C13.2857143,5.29411765 12.4285714,7.5 12.4285714,7.5 C11.1428571,10.1470588 15,16.7647059 15,16.7647059 C15,16.7647059 18.8571429,10.1470588 17.5714286,7.5 Z" fill="#FFFFFF"/> <path d="M5.57142857,27.3529412 C10.2857143,30.4411765 18.8571429,30.4411765 23.5714286,27.3529412 L23.5714286,21.1764706 C23.5714286,21.1764706 31.2857143,17.2058824 28.7142857,11.9117647 C25.2857143,6.17647059 17.1428571,8.82352941 15,15.4411765 L15,18.5294118 L15,15.4411765 C12,8.82352941 3.85714286,6.17647059 1.28571429,11.9117647 C-1.28571429,17.2058824 5.57142857,20.7352941 5.57142857,20.7352941 L5.57142857,27.3529412 Z" fill="#FFFFFF"/> <path d="M5.57142857,21.1764706 C10.2857143,18.5294118 18.8571429,18.5294118 23.5714286,21.1764706" fill-opacity="0" fill="#000000"/> <path d="M5.57142857,24.2647059 C10.2857143,21.6176471 18.8571429,21.6176471 23.5714286,24.2647059" fill-opacity="0" fill="#000000" stroke-linecap="square"/> <path d="M5.57142857,27.3529412 C10.2857143,24.7058824 18.8571429,24.7058824 23.5714286,27.3529412" fill-opacity="0" fill="#000000"/> </g> <g id="wq" stroke-linecap="round" stroke-linejoin="round" transform="translate(4.000000, 5.000000)" stroke="#000000" stroke-width="1.5"> <path d="M3.45945946,6.2 C3.45945946,7.17833299 2.68503308,7.97142857 1.72972973,7.97142857 C0.774426379,7.97142857 0,7.17833299 0,6.2 C0,5.22166701 0.774426379,4.42857143 1.72972973,4.42857143 C2.68503308,4.42857143 3.45945946,5.22166701 3.45945946,6.2 Z" fill="#FFFFFF"/> <path d="M17.7297297,2.21428571 C17.7297297,3.1926187 16.9553034,3.98571429 16,3.98571429 C15.0446966,3.98571429 14.2702703,3.1926187 14.2702703,2.21428571 C14.2702703,1.23595273 15.0446966,0.442857143 16,0.442857143 C16.9553034,0.442857143 17.7297297,1.23595273 17.7297297,2.21428571 Z" fill="#FFFFFF"/> <path d="M32,6.2 C32,7.17833299 31.2255736,7.97142857 30.2702703,7.97142857 C29.3149669,7.97142857 28.5405405,7.17833299 28.5405405,6.2 C28.5405405,5.22166701 29.3149669,4.42857143 30.2702703,4.42857143 C31.2255736,4.42857143 32,5.22166701 32,6.2 Z" fill="#FFFFFF"/> <path d="M10.3783784,3.1 C10.3783784,4.07833299 9.603952,4.87142857 8.64864865,4.87142857 C7.6933453,4.87142857 6.91891892,4.07833299 6.91891892,3.1 C6.91891892,2.12166701 7.6933453,1.32857143 8.64864865,1.32857143 C9.603952,1.32857143 10.3783784,2.12166701 10.3783784,3.1 Z" fill="#FFFFFF"/> <path d="M25.0810811,3.54285714 C25.0810811,4.52119013 24.3066547,5.31428571 23.3513514,5.31428571 C22.396048,5.31428571 21.6216216,4.52119013 21.6216216,3.54285714 C21.6216216,2.56452416 22.396048,1.77142857 23.3513514,1.77142857 C24.3066547,1.77142857 25.0810811,2.56452416 25.0810811,3.54285714 Z" fill="#FFFFFF"/> <path d="M4.32432432,18.6 C11.6756757,17.2714286 22.4864865,17.2714286 27.6756757,18.6 L29.4054054,7.97142857 L23.3513514,17.7142857 L23.3513514,5.31428571 L18.5945946,17.2714286 L16,3.98571429 L13.4054054,17.2714286 L8.64864865,4.87142857 L8.64864865,17.7142857 L2.59459459,7.97142857 L4.32432432,18.6 Z" fill="#FFFFFF"/> <path d="M4.32432432,18.6 C4.32432432,20.3714286 5.62162162,20.3714286 6.48648649,22.1428571 C7.35135135,23.4714286 7.35135135,23.0285714 6.91891892,25.2428571 C5.62162162,26.1285714 5.62162162,27.4571429 5.62162162,27.4571429 C4.32432432,28.7857143 6.05405405,29.6714286 6.05405405,29.6714286 C11.6756757,30.5571429 20.3243243,30.5571429 25.9459459,29.6714286 C25.9459459,29.6714286 27.2432432,28.7857143 25.9459459,27.4571429 C25.9459459,27.4571429 26.3783784,26.1285714 25.0810811,25.2428571 C24.6486486,23.0285714 24.6486486,23.4714286 25.5135135,22.1428571 C26.3783784,20.3714286 27.6756757,20.3714286 27.6756757,18.6 C20.3243243,17.2714286 11.6756757,17.2714286 4.32432432,18.6 Z" fill="#FFFFFF"/> <path d="M6.48648649,22.1428571 C9.51351351,21.2571429 22.4864865,21.2571429 25.5135135,22.1428571"/> <path d="M6.91891892,25.2428571 C12.1081081,24.3571429 19.8918919,24.3571429 25.0810811,25.2428571"/> </g> <g id="wb" stroke-linecap="round" stroke-linejoin="round" transform="translate(6.000000, 5.000000)" stroke="#000000" stroke-width="1.5"> <g fill="#FFFFFF"> <path d="M2.54545455,27.3529412 C5.42181818,26.4970588 11.1236364,27.7323529 14,25.5882353 C16.8763636,27.7323529 22.5781818,26.4970588 25.4545455,27.3529412 C25.4545455,27.3529412 26.8545455,27.8294118 28,29.1176471 C27.4230303,29.9735294 26.6,29.9911765 25.4545455,29.5588235 C22.5781818,28.7029412 16.8763636,29.9647059 14,28.6764706 C11.1236364,29.9647059 5.42181818,28.7029412 2.54545455,29.5588235 C1.39660606,29.9911765 0.574424242,29.9735294 0,29.1176471 C1.14884848,27.4058824 2.54545455,27.3529412 2.54545455,27.3529412 Z" /> <path d="M7.63636364,23.8235294 C9.75757576,26.0294118 18.2424242,26.0294118 20.3636364,23.8235294 C20.7878788,22.5 20.3636364,22.0588235 20.3636364,22.0588235 C20.3636364,19.8529412 18.2424242,18.5294118 18.2424242,18.5294118 C22.9090909,17.2058824 23.3333333,8.38235294 14,4.85294118 C4.66666667,8.38235294 5.09090909,17.2058824 9.75757576,18.5294118 C9.75757576,18.5294118 7.63636364,19.8529412 7.63636364,22.0588235 C7.63636364,22.0588235 7.21212121,22.5 7.63636364,23.8235294 Z" /> <path d="M16.1212121,2.64705882 C16.1212121,3.86533401 15.1715131,4.85294118 14,4.85294118 C12.8284869,4.85294118 11.8787879,3.86533401 11.8787879,2.64705882 C11.8787879,1.42878364 12.8284869,0.441176471 14,0.441176471 C15.1715131,0.441176471 16.1212121,1.42878364 16.1212121,2.64705882 Z" /> </g> <path d="M9.75757576,18.5294118 L18.2424242,18.5294118 M7.63636364,22.0588235 L20.3636364,22.0588235 M14,9.26470588 L14,13.6764706 M11.8787879,11.4705882 L16.1212121,11.4705882" /> </g> <g id="wn" stroke-linecap="round" stroke-linejoin="round" transform="translate(6.000000, 6.000000)" stroke="#000000"> <path d="M13.5757576,2.625 C22.4848485,3.5 27.5757576,9.625 27.1515152,28 L7.63636364,28 C7.63636364,20.125 16.1212121,22.3125 14.4242424,9.625" stroke-width="1.5" fill="#FFFFFF"/> <path d="M15.2727273,9.625 C15.5951515,12.17125 10.5636364,16.07375 8.48484848,17.5 C5.93939394,19.25 6.09212121,21.2975 4.24242424,21 C3.35830303,20.1775 5.43878788,18.34 4.24242424,18.375 C3.39393939,18.375 4.40363636,19.45125 3.39393939,20.125 C2.54545455,20.125 -0.00254545455,21 -1.90580876e-06,16.625 C-1.90580876e-06,14.875 5.09090909,6.125 5.09090909,6.125 C5.09090909,6.125 6.69454545,4.4625 6.78787879,3.0625 C6.16848485,2.19275 6.36363636,1.3125 6.36363636,0.4375 C7.21212121,-0.4375 8.90909091,2.625 8.90909091,2.625 L10.6060606,2.625 C10.6060606,2.625 11.2678788,0.882 12.7272727,0 C13.5757576,0 13.5757576,2.625 13.5757576,2.625" stroke-width="1.5" fill="#FFFFFF"/> <path d="M2.96969697,16.1875 C2.96969697,16.4291246 2.77975717,16.625 2.54545455,16.625 C2.31115192,16.625 2.12121212,16.4291246 2.12121212,16.1875 C2.12121212,15.9458754 2.31115192,15.75 2.54545455,15.75 C2.77975717,15.75 2.96969697,15.9458754 2.96969697,16.1875 Z" stroke-width="1.5" fill="#000000"/> <path d="M7.6363543,7.4375 C7.6363543,8.16235779 7.44641868,8.74997112 7.21212121,8.74997112 C6.97782375,8.74997112 6.78788812,8.16235779 6.78788812,7.4375 C6.78788812,6.71264221 6.97782375,6.12502888 7.21212121,6.12502888 C7.44641868,6.12502888 7.6363543,6.71264221 7.6363543,7.4375 L7.6363543,7.4375 Z" stroke-width="1.499967" fill="#000000" transform="translate(7.212121, 7.437500) rotate(30.000728) translate(-7.212121, -7.437500) "/> </g> <g id="wr" stroke-linecap="round" stroke-linejoin="round" transform="translate(9.000000, 8.000000)" stroke="#000000" stroke-width="1.5"> <polygon fill="#FFFFFF" points="0 26 22 26 22 23.4 0 23.4"/> <polygon fill="#FFFFFF" points="2.44444444 23.4 2.44444444 19.9333333 19.5555556 19.9333333 19.5555556 23.4"/> <polyline fill="#FFFFFF" points="1.62962963 4.33333333 1.62962963 0 4.88888889 0 4.88888889 1.73333333 8.96296296 1.73333333 8.96296296 0 13.037037 0 13.037037 1.73333333 17.1111111 1.73333333 17.1111111 0 20.3703704 0 20.3703704 4.33333333"/> <polyline fill="#FFFFFF" points="20.3703704 4.33333333 17.9259259 6.93333333 4.07407407 6.93333333 1.62962963 4.33333333"/> <polyline fill="#FFFFFF" points="17.9259259 6.93333333 17.9259259 17.7666667 4.07407407 17.7666667 4.07407407 6.93333333"/> <polyline fill="#FFFFFF" points="17.9259259 17.7666667 19.1481481 19.9333333 2.85185185 19.9333333 4.07407407 17.7666667"/> <line x1="1.62962963" y1="4.33333333" x2="20.3703704" y2="4.33333333"/> </g> <g id="wp" transform="translate(10.000000, 9.000000)" fill="#FFFFFF" stroke="#000000" stroke-linecap="round" stroke-width="1.5"> <path d="M10,0 C8.15833333,0 6.66666667,1.50129032 6.66666667,3.35483871 C6.66666667,4.10129032 6.90833333,4.78903226 7.31666667,5.35096774 C5.69166667,6.29032258 4.58333333,8.04322581 4.58333333,10.0645161 C4.58333333,11.7670968 5.36666667,13.2851613 6.59166667,14.2832258 C4.09166667,15.1722581 0.416666667,18.9380645 0.416666667,25.5806452 L19.5833333,25.5806452 C19.5833333,18.9380645 15.9083333,15.1722581 13.4083333,14.2832258 C14.6333333,13.2851613 15.4166667,11.7670968 15.4166667,10.0645161 C15.4166667,8.04322581 14.3083333,6.29032258 12.6833333,5.35096774 C13.0916667,4.78903226 13.3333333,4.10129032 13.3333333,3.35483871 C13.3333333,1.50129032 11.8416667,0 10,0 Z" /> </g> <g id="bk" stroke-linecap="round" stroke-linejoin="round" transform="translate(5.000000, 5.000000)" stroke-width="1.5"> <line x1="15" y1="4.96764706" x2="15" y2="0" stroke="#000000"/> <path d="M15,16.7647059 C15,16.7647059 18.8571429,10.1470588 17.5714286,7.5 C17.5714286,7.5 16.7142857,5.29411765 15,5.29411765 C13.2857143,5.29411765 12.4285714,7.5 12.4285714,7.5 C11.1428571,10.1470588 15,16.7647059 15,16.7647059" stroke="#000000" fill="#000000"/> <path d="M5.57142857,27.3529412 C10.2857143,30.4411765 18.8571429,30.4411765 23.5714286,27.3529412 L23.5714286,21.1764706 C23.5714286,21.1764706 31.2857143,17.2058824 28.7142857,11.9117647 C25.2857143,6.17647059 17.1428571,8.82352941 15,15.4411765 L15,18.5294118 L15,15.4411765 C12,8.82352941 3.85714286,6.17647059 1.28571429,11.9117647 C-1.28571429,17.2058824 5.57142857,20.7352941 5.57142857,20.7352941 L5.57142857,27.3529412 Z" stroke="#000000" fill="#000000"/> <line x1="12.8571429" y1="1.76470588" x2="17.1428571" y2="1.76470588" stroke="#000000"/> <path d="M23.1428571,20.7352941 C23.1428571,20.7352941 30.4285714,17.2058824 28.3114286,12.2205882 C24.9857143,7.05882353 17.1428571,10.5882353 15,16.3235294 L15.0085714,18.1764706 L15,16.3235294 C12.8571429,10.5882353 4.20514286,7.05882353 1.71171429,12.2205882 C-0.428571429,17.2058824 5.87142857,20.1617647 5.87142857,20.1617647" stroke="#FFFFFF"/> <path d="M5.57142857,21.1764706 C10.2857143,18.5294118 18.8571429,18.5294118 23.5714286,21.1764706 M5.57142857,24.2647059 C10.2857143,21.6176471 18.8571429,21.6176471 23.5714286,24.2647059 M5.57142857,27.3529412 C10.2857143,24.7058824 18.8571429,24.7058824 23.5714286,27.3529412" stroke="#FFFFFF"/> </g> <g id="bq" stroke-linecap="round" stroke-linejoin="round" transform="translate(3.000000, 4.000000)"> <g fill="#000000"> <ellipse id="Oval" cx="2.61538462" cy="6.22222222" rx="2.3974359" ry="2.44444444"/> <ellipse id="Oval" cx="9.58974359" cy="3.55555556" rx="2.3974359" ry="2.44444444"/> <ellipse id="Oval" cx="17" cy="2.66666667" rx="2.3974359" ry="2.44444444"/> <ellipse id="Oval" cx="24.4102564" cy="3.55555556" rx="2.3974359" ry="2.44444444"/> <ellipse id="Oval" cx="31.3846154" cy="6.22222222" rx="2.3974359" ry="2.44444444"/> </g> <path d="M5.23076923,18.6666667 C12.6410256,17.3333333 23.5384615,17.3333333 28.7692308,18.6666667 L30.9487179,7.55555556 L24.4102564,17.7777778 L24.1487179,5.24444444 L19.6153846,17.3333333 L17,4.44444444 L14.3846154,17.3333333 L9.85128205,5.24444444 L9.58974359,17.7777778 L3.05128205,7.55555556 L5.23076923,18.6666667 Z" id="crown" stroke="#000000" stroke-width="1.5" fill="#000000"/> <path d="M5.23076923,18.6666667 C5.23076923,20.4444444 6.53846154,20.4444444 7.41025641,22.2222222 C8.28205128,23.5555556 8.28205128,23.1111111 7.84615385,25.3333333 C6.53846154,26.2222222 6.53846154,27.5555556 6.53846154,27.5555556 C5.23076923,28.8888889 6.97435897,29.7777778 6.97435897,29.7777778 C12.6410256,30.6666667 21.3589744,30.6666667 27.025641,29.7777778 C27.025641,29.7777778 28.3333333,28.8888889 27.025641,27.5555556 C27.025641,27.5555556 27.4615385,26.2222222 26.1538462,25.3333333 C25.7179487,23.1111111 25.7179487,23.5555556 26.5897436,22.2222222 C27.4615385,20.4444444 28.7692308,20.4444444 28.7692308,18.6666667 C21.3589744,17.3333333 12.6410256,17.3333333 5.23076923,18.6666667 Z" stroke="#000000" stroke-width="1.5" fill="#000000"/> <path d="M6.97435897,29.7777778 C13.4672777,32.080866 20.5327223,32.080866 27.025641,29.7777778" stroke="#000000" stroke-width="1.5"/> <path d="M6.97435897,21.3333333 C13.4672777,19.0302452 20.5327223,19.0302452 27.025641,21.3333333" stroke="#FFFFFF" stroke-width="1.5"/> <line x1="8.28205128" y1="23.5555556" x2="25.7179487" y2="23.5555556" stroke="#FFFFFF" stroke-width="1.5"/> <path d="M7.41025641,26.2222222 C13.6372326,28.3241535 20.3627674,28.3241535 26.5897436,26.2222222" stroke="#FFFFFF" stroke-width="1.5"/> <path d="M6.53846154,28.8888889 C13.2948481,31.4031829 20.7051519,31.4031829 27.4615385,28.8888889" stroke="#FFFFFF" stroke-width="1.5"/> </g> <g id="bb" stroke-linecap="round" stroke-linejoin="round" transform="translate(6.000000, 5.000000)" stroke-width="1.5"> <g fill="#000000" stroke="#000000"> <path d="M2.54545455,27.3529412 C5.42181818,26.4970588 11.1236364,27.7323529 14,25.5882353 C16.8763636,27.7323529 22.5781818,26.4970588 25.4545455,27.3529412 C25.4545455,27.3529412 26.8545455,27.8294118 28,29.1176471 C27.4230303,29.9735294 26.6,29.9911765 25.4545455,29.5588235 C22.5781818,28.7029412 16.8763636,29.9647059 14,28.6764706 C11.1236364,29.9647059 5.42181818,28.7029412 2.54545455,29.5588235 C1.39660606,29.9911765 0.574424242,29.9735294 0,29.1176471 C1.14884848,27.4058824 2.54545455,27.3529412 2.54545455,27.3529412 Z" /> <path d="M7.63636364,23.8235294 C9.75757576,26.0294118 18.2424242,26.0294118 20.3636364,23.8235294 C20.7878788,22.5 20.3636364,22.0588235 20.3636364,22.0588235 C20.3636364,19.8529412 18.2424242,18.5294118 18.2424242,18.5294118 C22.9090909,17.2058824 23.3333333,8.38235294 14,4.85294118 C4.66666667,8.38235294 5.09090909,17.2058824 9.75757576,18.5294118 C9.75757576,18.5294118 7.63636364,19.8529412 7.63636364,22.0588235 C7.63636364,22.0588235 7.21212121,22.5 7.63636364,23.8235294 Z" /> <path d="M16.1212121,2.64705882 C16.1212121,3.86533401 15.1715131,4.85294118 14,4.85294118 C12.8284869,4.85294118 11.8787879,3.86533401 11.8787879,2.64705882 C11.8787879,1.42878364 12.8284869,0.441176471 14,0.441176471 C15.1715131,0.441176471 16.1212121,1.42878364 16.1212121,2.64705882 Z" /> </g> <path d="M9.75757576,18.5294118 L18.2424242,18.5294118 M7.63636364,22.0588235 L20.3636364,22.0588235 M14,9.26470588 L14,13.6764706 M11.8787879,11.4705882 L16.1212121,11.4705882" stroke="#FFFFFF"/> </g> <g id="bn" stroke-linecap="round" stroke-linejoin="round" transform="translate(6.000000, 6.000000)"> <path d="M13.5757576,2.63636364 C22.4848485,3.51515152 27.5757576,9.66666667 27.1515152,28.1212121 L7.63636364,28.1212121 C7.63636364,20.2121212 16.1212121,22.4090909 14.4242424,9.66666667" stroke="#000000" stroke-width="1.5" fill="#000000"/> <path d="M15.2727273,9.66666667 C15.5951515,12.2239394 10.5636364,16.1433333 8.48484848,17.5757576 C5.93939394,19.3333333 6.09212121,21.389697 4.24242424,21.0909091 C3.35830303,20.2648485 5.43878788,18.4193939 4.24242424,18.4545455 C3.39393939,18.4545455 4.40363636,19.5354545 3.39393939,20.2121212 C2.54545455,20.2121212 -0.00254545455,21.0909091 -1.90580876e-06,16.6969697 C-1.90580876e-06,14.9393939 5.09090909,6.15151515 5.09090909,6.15151515 C5.09090909,6.15151515 6.69454545,4.48181818 6.78787879,3.07575758 C6.16848485,2.20224242 6.36363636,1.31818182 6.36363636,0.439393939 C7.21212121,-0.439393939 8.90909091,2.63636364 8.90909091,2.63636364 L10.6060606,2.63636364 C10.6060606,2.63636364 11.2678788,0.885818182 12.7272727,0 C13.5757576,0 13.5757576,2.63636364 13.5757576,2.63636364" stroke="#000000" stroke-width="1.5" fill="#000000"/> <path d="M2.96969697,16.2575758 C2.96969697,16.5002463 2.77975717,16.6969697 2.54545455,16.6969697 C2.31115192,16.6969697 2.12121212,16.5002463 2.12121212,16.2575758 C2.12121212,16.0149052 2.31115192,15.8181818 2.54545455,15.8181818 C2.77975717,15.8181818 2.96969697,16.0149052 2.96969697,16.2575758 Z" stroke="#FFFFFF" stroke-width="1.5" fill="#FFFFFF"/> <path d="M7.6363543,7.46969697 C7.6363543,8.19769267 7.44641868,8.78784979 7.21212121,8.78784979 C6.97782375,8.78784979 6.78788812,8.19769267 6.78788812,7.46969697 C6.78788812,6.74170127 6.97782375,6.15154415 7.21212121,6.15154415 C7.44641868,6.15154415 7.6363543,6.74170127 7.6363543,7.46969697 L7.6363543,7.46969697 Z" stroke="#FFFFFF" stroke-width="1.499967" fill="#FFFFFF" transform="translate(7.212121, 7.469697) rotate(30.000728) translate(-7.212121, -7.469697) "/> <path d="M15.7393939,2.98787879 L15.3575758,4.26212121 L15.7818182,4.39393939 C18.4545455,5.27272727 20.5757576,6.58212121 22.4848485,10.3257576 C24.3939394,14.0693939 25.2424242,19.3860606 24.8181818,28.1212121 L24.7757576,28.5606061 L26.6848485,28.5606061 L26.7272727,28.1212121 C27.1515152,19.2806061 25.9806061,13.3136364 23.969697,9.36787879 C21.9587879,5.42212121 19.0569697,3.53272727 16.1721212,3.07575758 L15.7393939,2.98787879 Z" fill="#FFFFFF"/> </g> <g id="br" stroke-linecap="round" stroke-linejoin="round" transform="translate(9.000000, 8.000000)"> <polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="0 26 22 26 22 23.4 0 23.4"/> <polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="2.85185185 19.9333333 4.07407407 17.7666667 17.9259259 17.7666667 19.1481481 19.9333333"/> <polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="2.44444444 23.4 2.44444444 19.9333333 19.5555556 19.9333333 19.5555556 23.4"/> <polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="4.07407407 17.7666667 4.07407407 6.5 17.9259259 6.5 17.9259259 17.7666667"/> <polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="4.07407407 6.5 1.62962963 4.33333333 20.3703704 4.33333333 17.9259259 6.5"/> <polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="1.62962963 4.33333333 1.62962963 0 4.88888889 0 4.88888889 1.73333333 8.96296296 1.73333333 8.96296296 0 13.037037 0 13.037037 1.73333333 17.1111111 1.73333333 17.1111111 0 20.3703704 0 20.3703704 4.33333333"/> <polyline stroke="#FFFFFF" points="2.44444444 22.9666667 19.5555556 22.9666667 19.5555556 22.9666667"/> <line x1="3.25925926" y1="19.5" x2="18.7407407" y2="19.5" stroke="#FFFFFF"/> <line x1="4.07407407" y1="17.7666667" x2="17.9259259" y2="17.7666667" stroke="#FFFFFF"/> <line x1="4.07407407" y1="6.5" x2="17.9259259" y2="6.5" stroke="#FFFFFF"/> <line x1="1.62962963" y1="4.33333333" x2="20.3703704" y2="4.33333333" stroke="#FFFFFF"/> </g> <g id="bp" transform="translate(10.000000, 8.000000)" fill="#000000" stroke="#000000" stroke-linecap="round" stroke-width="1.5"> <path d="M10,0 C8.15833333,0 6.66666667,1.50129032 6.66666667,3.35483871 C6.66666667,4.10129032 6.90833333,4.78903226 7.31666667,5.35096774 C5.69166667,6.29032258 4.58333333,8.04322581 4.58333333,10.0645161 C4.58333333,11.7670968 5.36666667,13.2851613 6.59166667,14.2832258 C4.09166667,15.1722581 0.416666667,18.9380645 0.416666667,25.5806452 L19.5833333,25.5806452 C19.5833333,18.9380645 15.9083333,15.1722581 13.4083333,14.2832258 C14.6333333,13.2851613 15.4166667,11.7670968 15.4166667,10.0645161 C15.4166667,8.04322581 14.3083333,6.29032258 12.6833333,5.35096774 C13.0916667,4.78903226 13.3333333,4.10129032 13.3333333,3.35483871 C13.3333333,1.50129032 11.8416667,0 10,0 Z" /> </g> </defs></svg>
+<script src="pwa.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

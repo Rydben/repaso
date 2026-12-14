@@ -1,0 +1,17 @@
+{
+  "name": "Repaso: ajedrez y entrenador",
+  "short_name": "Repaso",
+  "description": "Juega contra bots, aprende con un entrenador que te habla y analiza tus partidas con Stockfish.",
+  "lang": "es",
+  "start_url": "./index.html#inicio",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1b1c20",
+  "theme_color": "#24262c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
