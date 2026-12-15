@@ -342,7 +342,7 @@ function startGame(kind, bot, color) {
   g.setHeader('Black', color === 'b' ? myName : bot.name);
   G = { g, bot, color, evals: new Map(), cls: {}, over: false, view: null, thinking: false, hints: 0, dead: false, resignArm: false, times: [], t0: performance.now(), premove: null, kind };
   board.flip = color === 'b'; board.color = color; board.premove = null;
-  ['bBest', 'bLine', 'bAuto', 'bBack'].forEach(id => $(id).classList.add('hide'));
+  ['bBest', 'bLine', 'bAuto', 'bBack', 'bMate'].forEach(id => $(id).classList.add('hide')); G && (G.mateInfo = null);
   $('bHint').classList.toggle('hide', kind !== 'coach'); $('bUndo').classList.remove('hide');
   $('playCtrls').classList.remove('hide'); $('endCtrls').classList.add('hide'); $('sum').classList.add('hide');
   $('evalbar').classList.add('hide'); $('graph').classList.add('hide');
@@ -400,6 +400,7 @@ function userMove(mv) {
   afterMove(m, true, !mv.dragged);
 }
 async function afterMove(m, byUser, animate = true) {
+  stopLine(); if (byUser) { G.mateInfo = null; $('bMate').classList.add('hide'); }
   moveSound(m);
   const ply = G.g.history().length - 1; const myG = G;
   renderLive(animate ? m : null);
@@ -466,6 +467,10 @@ async function coachComment(m, ply) {
   const txt = coachText(x, pos, G.color, bk && bk.name ? openingEs(bk.name) : '').replace(/ Evaluación:.*$/, '');
   if (G.view == null) renderLive();
   $('who').innerHTML = `<span class="cls"><span class="dot" style="background:${CLS[x.k].c}">${CLS[x.k].s}</span>Tu jugada ${esc(san(m.san))} · ${CLS[x.k].n}</span>`;
+  const opp = G.color === 'w' ? 'b' : 'w';
+  G.mateInfo = x.why.missedMate && before.pv ? { fen: m.before, pv: before.pv, mover: G.color, n: x.why.missedMate, label: 'Ver cómo era tu mate' }
+    : x.why.allowsMate && after.pv ? { fen: m.after, pv: after.pv, mover: opp, n: x.why.allowsMate, label: 'Ver el mate del rival' } : null;
+  setMateBtn(G.mateInfo);
   $('say').textContent = txt; $('ai').textContent = ''; chat = [];
   if (S.voice === 'all' || (S.voice === 'key' && isKey(x.k))) await speak(txt);
 }
@@ -623,7 +628,7 @@ function openReview(rv, rec) {
   R.bot = botObj;
   if (botObj) G = { bot: botObj, color: rv.me || 'w', dead: true, kind: rec.mode === 'coach' ? 'coach' : 'bot' };
   board.flip = rv.me === 'b'; board.color = 'both'; board.interactive = true; board.premoveOk = false; board.premove = null;
-  ['bHint', 'bUndo', 'bBack'].forEach(id => $(id).classList.add('hide'));
+  ['bHint', 'bUndo', 'bBack', 'bMate'].forEach(id => $(id).classList.add('hide'));
   ['bBest', 'bLine', 'bAuto'].forEach(id => $(id).classList.remove('hide'));
   $('playCtrls').classList.add('hide'); $('endCtrls').classList.toggle('hide', !botObj); $('bReview').classList.add('hide');
   $('evalbar').classList.toggle('hide', !S.showEval); $('graph').classList.toggle('hide', !S.showEval); $('sum').classList.remove('hide');
@@ -658,6 +663,7 @@ function headerFor(x) {
 }
 function show(i, withSound = true, { silent = false, short = false } = {}) {
   if (mode !== 'review') return;
+  stopLine();
   const prev = cur; lineView = null; explore = null; $('bBack').classList.add('hide');
   cur = Math.max(0, Math.min(R.moves.length, i));
   const x = R.moves[cur - 1];
@@ -677,12 +683,13 @@ function show(i, withSound = true, { silent = false, short = false } = {}) {
     t = coachText(x, R.pos, R.me, bk && bk.name ? openingEs(bk.name) : R.opening, { short });
     $('say').textContent = t;
   } else { $('who').textContent = `${P().name} · ${P().tag}`; }
+  R.mateInfo = reviewMate(x); setMateBtn(R.mateInfo);
   $('bBest').disabled = !(x && x.why.bestSan); $('bLine').disabled = !(R.pos[cur].pv && R.pos[cur].pv.length);
   drawGraph();
   if (!silent && withSound && x) {
     if (S.voice === 'all' || (S.voice === 'key' && (isKey(x.k) || x.k === 'brilliant'))) speak(t); else stopSpeak();
   }
-  if (!silent && cur === R.moves.length && S.postSummary && !R.summarized && !auto) { R.summarized = true; setTimeout(() => speakSummary(), 700); }
+  if (!silent && cur === R.moves.length && S.postSummary && !R.summarized && !auto) { R.summarized = true; const at = R; setTimeout(() => { if (R === at && cur === R.moves.length && !lineRun && !explore) speakSummary(); }, 700); }
   return t;
 }
 function drawGraph() {
@@ -713,7 +720,7 @@ function summaryText() {
   } else t.push('No cometiste errores graves. ¡Muy limpia!');
   const ph = Object.entries(st.pAcc || {}).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]);
   if (ph.length > 1) t.push(`Tu mejor fase fue ${ph[0][0]} y la más floja, ${ph[ph.length - 1][0]}.`);
-  const tip = adviceFor(st)[0]; if (tip) t.push('Un consejo: ' + tip[0].toLowerCase() + tip.slice(1));
+  const tip = adviceFor(st)[0]; if (tip && !(key && /limpia/.test(tip))) t.push('Un consejo: ' + tip[0].toLowerCase() + tip.slice(1));
   t.push(pick(p.end, R.moves.length));
   return t.join(' ');
 }
@@ -786,7 +793,7 @@ function adviceFor(st) {
 
 /* ----- explorar tus propias ideas en la revisión ----- */
 async function exploreMove(mv) {
-  stopAuto();
+  stopAuto(); if (lineRun) { stopLine(); show(cur, false, { silent: true }); return; }
   if (mv.promotion === 'ask') { const c = new Chess(board.fen).turn(); return askPromo(c, p => exploreMove({ ...mv, promotion: p })); }
   const base = explore ? explore.fens[explore.fens.length - 1] : R.fens[cur];
   const g = new Chess(base); let m; try { m = g.move({ from: mv.from, to: mv.to, promotion: mv.promotion }); } catch { return; }
@@ -806,7 +813,64 @@ async function exploreMove(mv) {
     `${san(m.san)}: ${CLS[x.k].n.toLowerCase()}. El motor prefería ${bestM ? san(bestM.san) : '?'}${b.pv ? ', ' + whyBest(base, b.pv, m.color, b.s) : ''}. Evaluación: ${fmt(a.s)}.`;
   $('say').textContent = t;
 }
-$('bBack').onclick = () => { explore = null; show(cur, false, { silent: true }); };
+$('bBack').onclick = () => { stopLine(); explore = null; if (mode === 'review') show(cur, false, { silent: true }); else { $('bBack').classList.add('hide'); renderLive(); } };
+
+/* ----- mostrar con flechas cómo era el mate ----- */
+const MATE_MAX = 7;
+function setMateBtn(mi) { const b = $('bMate'); b.classList.toggle('hide', !mi); if (mi) b.textContent = mi.label; }
+function reviewMate(x) {
+  if (!x) return null;
+  const mine = c => R.me ? c === R.me : true;
+  const b = R.pos[x.i], a = R.pos[x.i + 1];
+  if (x.why.missedMate && x.why.missedMate <= MATE_MAX && b.pv) return { fen: R.fens[x.i], pv: b.pv, mover: x.c, n: x.why.missedMate, label: mine(x.c) ? 'Ver cómo era tu mate' : 'Ver el mate que se escapó' };
+  if (a.s.mate && !a.s.end && Math.abs(a.s.mate) <= MATE_MAX && a.pv) {
+    const mover = a.s.mate > 0 ? 'w' : 'b';
+    return { fen: R.fens[x.i + 1], pv: a.pv, mover, n: Math.abs(a.s.mate), label: R.me ? (mover === R.me ? 'Ver tu mate' : 'Ver el mate del rival') : 'Ver el mate' };
+  }
+  return null;
+}
+let lineRun = null;
+function stopLine() { if (lineRun) { lineRun.stop = true; lineRun = null; } }
+$('bMate').onclick = () => { const mi = mode === 'review' ? R && R.mateInfo : G && G.mateInfo; if (mi) playMate(mi); };
+async function playMate(mi) {
+  stopAuto(); stopLine(); stopSpeak(); unlockAudio();
+  const run = lineRun = { stop: false };
+  const all = pvSan(mi.fen, mi.pv, 14); const line = [];
+  for (const m of all) { line.push(m); if (/#$/.test(m.san)) break; }
+  if (!line.length || !/#$/.test(line[line.length - 1].san)) { $('say').textContent = 'No tengo la línea completa del mate para esta posición.'; return; }
+  const youMate = R ? (R.me ? mi.mover === R.me : null) : mi.mover === G.color;
+  const who = youMate === true ? 'tú' : youMate === false ? 'tu rival' : (mi.mover === 'w' ? 'las blancas' : 'las negras');
+  if (mode !== 'review') { board.interactive = false; board.premoveOk = false; }
+  $('bBack').classList.remove('hide');
+  $('who').textContent = `Mate en ${mi.n} · cómo era`;
+  const col = c => c === mi.mover ? '#5fae3c' : '#d64545';
+  const listTxt = k => line.map((m, j) => (j === k ? '[' + san(m.san) + ']' : san(m.san))).join('  ');
+  // primero, todas las jugadas del mate a la vez, numeradas
+  board.set(mi.fen, { arrows: line.map((m, j) => ({ from: m.from, to: m.to, c: col(m.color), n: j + 1 })) });
+  const intro = `Aquí ${who === 'tú' ? 'tenías' : who === 'tu rival' ? 'tu rival tenía' : who + ' tenían'} mate en ${mi.n}. ${mi.n === 1 ? 'Mira la flecha verde.' : 'Las flechas verdes son las jugadas que dan el mate y las rojas, las respuestas del rival. Vamos paso a paso.'}`;
+  $('say').textContent = intro;
+  await say(intro, 3500); if (run.stop) return;
+  let fen = mi.fen, prev = null;
+  for (let k = 0; k < line.length; k++) {
+    const m = line[k]; if (run.stop) return;
+    board.set(fen, { last: prev, arrows: [{ from: m.from, to: m.to, c: col(m.color), n: k + 1 }] });
+    const nOpts = new Chess(fen).moves().length;
+    let t;
+    if (m.color === mi.mover) {
+      const isMate = /#$/.test(m.san), chk = /\+$/.test(m.san);
+      t = isMate ? `${k ? 'Y ahora' : 'Directamente'} ${san(m.san)}: ¡jaque mate! El rey no tiene escapatoria.`
+        : `${k === 0 ? 'Primero' : 'Luego'} ${san(m.san)}${chk ? ': es jaque, y obliga a responder' : m.captured ? ', capturando ' + PN[m.captured] : ''}.`;
+    } else { const def = youMate === false ? 'tú' : 'el rival'; t = nOpts === 1 ? (def === 'tú' ? `Solo tienes una jugada: ${san(m.san)}.` : `El rival solo tiene una jugada: ${san(m.san)}.`) : `${def === 'tú' ? 'Tu mejor respuesta es' : 'La mejor defensa es'} ${san(m.san)}${m.captured ? ', capturando ' + PN[m.captured] : ''}, pero no alcanza.`; }
+    $('say').textContent = t + '  ·  Línea: ' + listTxt(k);
+    await say(t, 2200); if (run.stop) return;
+    board.set(m.after, { last: m, arrows: [], animate: m }); moveSound(m); fen = m.after; prev = m;
+    await sleep(650);
+  }
+  if (run.stop) return;
+  const end = `Así ${who === 'tú' ? 'podías ganar' : who === 'tu rival' ? 'podía ganarte tu rival' : 'se ganaba'}: ${line.filter(m => m.color === mi.mover).map(m => san(m.san)).join(', ')}. Pulsa «Volver a la partida» cuando quieras.`;
+  $('say').textContent = end; lineRun = null; await say(end, 0);
+}
+async function say(t, minMs) { if (S.voice !== 'off' && (tts || synth)) { await speak(t, true); await sleep(250); } else await sleep(minMs); }
 
 // navegación
 $('moves').onclick = e => {
@@ -815,6 +879,7 @@ $('moves').onclick = e => {
   else if (G) { const n = G.g.history().length; G.view = +b.dataset.i === n ? null : +b.dataset.i; renderLive(); }
 };
 function nav(d) {
+  if (lineRun) { stopLine(); if (mode === 'review') return show(cur, false, { silent: true }); renderLive(); return; }
   if (mode === 'review') {
     stopAuto();
     if (explore) { if (d === -1 && explore.moves.length > 1) { explore.moves.pop(); explore.fens.pop(); const m = explore.moves[explore.moves.length - 1]; board.set(m.after, { last: m }); $('who').textContent = 'Tu idea: ' + explore.moves.map(x => san(x.san)).join(' '); return; } explore = null; }
