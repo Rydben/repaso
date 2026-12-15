@@ -207,44 +207,58 @@ export function summary(moves, c) {
 // Estimación aproximada de nivel a partir de la precisión (orientativa).
 export const estRating = acc => Math.round(Math.max(200, Math.min(2800, 200 + Math.pow(Math.max(0, acc - 40) / 60, 1.6) * 2600)) / 50) * 50;
 
-/* ================= Sonidos (sintetizados) ================= */
-let AC = null;
-export const sound = { on: true };
-function ctx() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { AC = null; } } if (AC && AC.state === 'suspended') AC.resume().catch(() => {}); return AC; }
-function knock(t0, { f = 180, vol = .5, dur = .09, bright = 2400 } = {}) {
-  const a = ctx(); if (!a) return;
-  const n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 6);
-  const src = a.createBufferSource(); src.buffer = buf;
-  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = bright; bp.Q.value = .9;
-  const g = a.createGain(); g.gain.value = vol;
-  src.connect(bp).connect(g).connect(a.destination); src.start(t0);
-  const o = a.createOscillator(), og = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(f * .6, t0 + dur);
-  og.gain.setValueAtTime(vol * .9, t0); og.gain.exponentialRampToValueAtTime(.001, t0 + dur * 1.4);
-  o.connect(og).connect(a.destination); o.start(t0); o.stop(t0 + dur * 1.5);
+/* ================= Sonidos (madera sintetizada) ================= */
+let AC = null, MASTER = null;
+export const sound = { on: true, vol: .9 };
+function ctx() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); MASTER = AC.createDynamicsCompressor(); MASTER.threshold.value = -10; MASTER.connect(AC.destination); } catch { AC = null; } }
+  if (AC && AC.state === 'suspended') AC.resume().catch(() => {}); return AC;
 }
-function tone(t0, f, dur, vol = .18, type = 'sine') {
-  const a = ctx(); if (!a) return;
-  const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f;
-  g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .015); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
-  o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + .02);
+export const unlockAudio = () => ctx();
+// Golpe de pieza de madera sobre el tablero: transitorio + modos de resonancia de la madera + golpe grave del tablero.
+function wood(t0, { vol = .7, pitch = 1, bright = 1 } = {}) {
+  const a = ctx(); if (!a) return; vol *= sound.vol;
+  const n = Math.floor(a.sampleRate * .012), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const hp = a.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 3200 * bright; hp.Q.value = .7;
+  const ng = a.createGain(); ng.gain.value = vol * .9;
+  src.connect(hp).connect(ng).connect(MASTER); src.start(t0);
+  const modes = [[560, .060, 1], [1240, .038, .55], [2050, .026, .32], [3300, .016, .18]];
+  for (const [f, dec, amp] of modes) {
+    const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = f * pitch * (1 + (Math.random() - .5) * .02);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol * amp * .45, t0 + .0015); g.gain.setTargetAtTime(0, t0 + .0015, dec / 3);
+    o.connect(g).connect(MASTER); o.start(t0); o.stop(t0 + dec * 2.5);
+  }
+  const b = a.createOscillator(), bg = a.createGain(); b.type = 'sine'; b.frequency.setValueAtTime(170 * pitch, t0); b.frequency.exponentialRampToValueAtTime(110 * pitch, t0 + .06);
+  bg.gain.setValueAtTime(0, t0); bg.gain.linearRampToValueAtTime(vol * .55, t0 + .003); bg.gain.setTargetAtTime(0, t0 + .003, .018);
+  b.connect(bg).connect(MASTER); b.start(t0); b.stop(t0 + .12);
+}
+function bell(t0, f, dur, vol = .12) {
+  const a = ctx(); if (!a) return; vol *= sound.vol;
+  for (const [m, k] of [[1, 1], [2.01, .35], [3.02, .12]]) {
+    const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = f * m;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol * k, t0 + .01); g.gain.setTargetAtTime(0, t0 + .01, dur / 4);
+    o.connect(g).connect(MASTER); o.start(t0); o.stop(t0 + dur + .05);
+  }
 }
 export function play(kind) {
-  if (!sound.on) return; const a = ctx(); if (!a) return; const t = a.currentTime + .01;
+  if (!sound.on) return; const a = ctx(); if (!a) return; const t = a.currentTime + .005;
   switch (kind) {
-    case 'move': knock(t, { f: 190, vol: .55, bright: 2000 }); break;
-    case 'capture': knock(t, { f: 150, vol: .8, dur: .07, bright: 3200 }); knock(t + .055, { f: 120, vol: .6, dur: .08, bright: 1500 }); break;
-    case 'castle': knock(t, { f: 200, vol: .55, bright: 2100 }); knock(t + .13, { f: 170, vol: .55, bright: 1800 }); break;
-    case 'check': knock(t, { f: 190, vol: .55 }); tone(t + .02, 880, .22, .12, 'triangle'); break;
-    case 'promote': knock(t, { f: 190, vol: .5 }); tone(t + .03, 660, .15, .12); tone(t + .12, 990, .25, .12); break;
-    case 'start': tone(t, 523, .25, .12); tone(t + .12, 784, .35, .12); break;
-    case 'end': tone(t, 784, .3, .13); tone(t + .15, 659, .3, .13); tone(t + .3, 523, .5, .13); break;
-    case 'illegal': tone(t, 140, .18, .15, 'square'); break;
+    case 'move': wood(t, { vol: .75 }); break;
+    case 'capture': wood(t, { vol: .95, pitch: 1.18, bright: 1.3 }); wood(t + .028, { vol: .7, pitch: .92 }); break;
+    case 'castle': wood(t, { vol: .7 }); wood(t + .1, { vol: .7, pitch: .9 }); break;
+    case 'check': wood(t, { vol: .8, pitch: 1.05 }); bell(t + .01, 1175, .35, .1); break;
+    case 'promote': wood(t, { vol: .75 }); bell(t + .05, 880, .3, .09); bell(t + .14, 1319, .45, .09); break;
+    case 'premove': wood(t, { vol: .25, pitch: 1.4 }); break;
+    case 'start': bell(t, 659, .5, .1); bell(t + .14, 988, .7, .1); break;
+    case 'end': bell(t, 988, .5, .1); bell(t + .16, 784, .5, .1); bell(t + .32, 659, .9, .1); break;
+    case 'illegal': wood(t, { vol: .3, pitch: .6 }); break;
   }
 }
 export function moveSound(m) {
   if (!m) return;
-  if (m.san.includes('#')) { play(m.captured ? 'capture' : 'move'); setTimeout(() => play('end'), 160); return; }
+  if (m.san.includes('#')) { play(m.captured ? 'capture' : 'move'); setTimeout(() => play('end'), 200); return; }
   if (m.san.includes('+')) return play('check');
   if (m.san.startsWith('O-O')) return play('castle');
   if (m.promotion) return play('promote');
@@ -256,14 +270,22 @@ export function moveSound(m) {
 export const THEMES = {
   pizarra: ['#e6e0cf', '#5d7a8c'], madera: ['#ecd3a6', '#a8764a'], verde: ['#eeeed2', '#6f9a55'], marmol: ['#e9e9ee', '#8e93a6'], noche: ['#9fa8b8', '#3e4759']
 };
+// Jugadas "pseudo-legales" para premover: como si ya fuera tu turno.
+function premoveTargets(fen, sq, color) {
+  const parts = fen.split(' '); parts[1] = color; parts[3] = '-';
+  try { const g = new Chess(parts.join(' '), { skipValidation: true }); return g.moves({ square: sq, verbose: true }).map(m => m.to); }
+  catch { return []; }
+}
 export class Board {
-  constructor(svg, { onMove } = {}) {
-    this.svg = svg; this.flip = false; this.onMove = onMove; this.interactive = false; this.sel = null; this.fen = new Chess().fen();
-    this.arrows = []; this.last = null; this.badge = null; this.hint = null; this.color = 'w';
+  // color: 'w' | 'b' | 'both' (exploración libre). onMove({from,to,promotion}); onPremove(pm|null)
+  constructor(svg, { onMove, onPremove } = {}) {
+    this.svg = svg; this.flip = false; this.onMove = onMove; this.onPremove = onPremove; this.interactive = false; this.premoveOk = false;
+    this.sel = null; this.fen = new Chess().fen(); this.arrows = []; this.last = null; this.badge = null; this.color = 'w'; this.premove = null;
     svg.addEventListener('pointerdown', e => this.down(e));
     svg.addEventListener('pointermove', e => this.moveDrag(e));
     svg.addEventListener('pointerup', e => this.up(e));
-    svg.addEventListener('pointercancel', () => { this.drag = null; this.draw(); });
+    svg.addEventListener('pointercancel', () => this.cancelDrag());
+    svg.addEventListener('contextmenu', e => { if (this.premove || this.sel) { e.preventDefault(); this.clearPremove(); this.sel = null; this.draw(); } });
   }
   xy(sq) { const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1; return [(this.flip ? 7 - f : f) * 40, (this.flip ? r : 7 - r) * 40]; }
   sqAt(e) {
@@ -272,14 +294,18 @@ export class Board {
     const f = this.flip ? 7 - x : x, rk = this.flip ? y : 7 - y; return String.fromCharCode(97 + f) + (rk + 1);
   }
   set(fen, { last = null, arrows = [], badge = null, animate = null } = {}) {
-    const prev = this.fen; this.fen = fen; this.last = last; this.arrows = arrows; this.badge = badge; this.sel = null;
+    const d = this.drag; this.fen = fen; this.last = last; this.arrows = arrows; this.badge = badge; this.sel = null; this.drag = null;
+    // si estabas arrastrando una pieza cuando el rival movió, no se pierde el arrastre
+    const pc = d && this.pieceAt(d.from); if (pc && pc.code === d.code) { this.drag = d; this.sel = d.from; }
     this.draw();
-    if (animate && prev) this.animate(animate);
+    if (this.drag && this.drag.moved) this.showGhost();
+    if (animate) this.animate(animate);
   }
+  clearPremove() { if (this.premove) { this.premove = null; this.onPremove && this.onPremove(null); } }
   animate(m) {
-    const el = this.svg.querySelector(`use[data-sq="${m.to}"]`); if (!el) return;
-    const [x0, y0] = this.xy(m.from), [x1, y1] = this.xy(m.to); const t0 = performance.now(), D = 140;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const el = this.svg.querySelector(`use[data-sq="${m.to}"]`); if (!el) return;
+    const [x0, y0] = this.xy(m.from), [x1, y1] = this.xy(m.to); const t0 = performance.now(), D = 120;
     const step = t => { const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3);
       el.setAttribute('x', x0 + (x1 - x0) * e); el.setAttribute('y', y0 + (y1 - y0) * e); if (k < 1) requestAnimationFrame(step); };
     el.setAttribute('x', x0); el.setAttribute('y', y0); requestAnimationFrame(step);
@@ -289,29 +315,45 @@ export class Board {
       out.push({ sq: String.fromCharCode(97 + f) + (8 - ri), code: (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toLowerCase() }); f++; } });
     return out;
   }
+  turn() { return this.fen.split(' ')[1]; }
+  myTurn() { return this.color === 'both' || this.turn() === this.color; }
+  pieceAt(sq) { return this.pieces().find(p => p.sq === sq); }
+  canPick(sq) {
+    const p = this.pieceAt(sq); if (!p) return false;
+    if (this.color === 'both') return p.code[0] === this.turn();
+    if (p.code[0] !== this.color) return false;
+    return this.myTurn() ? this.interactive : this.premoveOk;
+  }
+  targets(sq) {
+    if (this.myTurn()) return new Chess(this.fen).moves({ square: sq, verbose: true }).map(m => ({ to: m.to, cap: !!m.captured }));
+    return premoveTargets(this.fen, sq, this.color).map(to => ({ to, cap: !!this.pieceAt(to), pre: true }));
+  }
   draw() {
     let o = '';
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
       const sq = String.fromCharCode(97 + f) + (r + 1); const [x, y] = this.xy(sq);
       o += `<rect x="${x}" y="${y}" width="40" height="40" fill="${(f + r) % 2 ? 'var(--lt)' : 'var(--dk)'}"/>`;
     }
-    if (this.last) for (const sq of [this.last.from, this.last.to]) { const [x, y] = this.xy(sq); o += `<rect x="${x}" y="${y}" width="40" height="40" fill="${this.badge ? this.badge.c : 'var(--hl)'}" opacity=".45"/>`; }
+    const hl = (sq, fill, op) => { const [x, y] = this.xy(sq); o += `<rect x="${x}" y="${y}" width="40" height="40" fill="${fill}" opacity="${op}"/>`; };
+    if (this.last) for (const sq of [this.last.from, this.last.to]) hl(sq, this.badge ? this.badge.c : 'var(--hl)', .45);
     const g = new Chess(this.fen);
-    if (g.inCheck()) { const k = g.findPiece({ type: 'k', color: g.turn() })[0]; if (k) { const [x, y] = this.xy(k); o += `<rect x="${x}" y="${y}" width="40" height="40" fill="#e0402f" opacity=".55"/>`; } }
-    if (this.sel) { const [x, y] = this.xy(this.sel); o += `<rect x="${x}" y="${y}" width="40" height="40" fill="var(--hl)" opacity=".6"/>`; }
+    if (g.inCheck()) { const k = g.findPiece({ type: 'k', color: g.turn() })[0]; if (k) hl(k, '#e0402f', .55); }
+    if (this.premove) { hl(this.premove.from, '#d64545', .5); hl(this.premove.to, '#d64545', .5); }
+    if (this.sel) hl(this.sel, 'var(--hl)', .6);
     for (let i = 0; i < 8; i++) {
       const f = this.flip ? 7 - i : i, r = this.flip ? i + 1 : 8 - i;
-      o += `<text x="${i * 40 + 37}" y="317" font-size="7" font-weight="700" text-anchor="end" fill="${i % 2 ? 'var(--dk)' : 'var(--lt)'}">${'abcdefgh'[f]}</text>`;
-      o += `<text x="2" y="${i * 40 + 9}" font-size="7" font-weight="700" fill="${i % 2 ? 'var(--lt)' : 'var(--dk)'}">${r}</text>`;
+      o += `<text x="${i * 40 + 37}" y="317" font-size="7" font-weight="700" text-anchor="end" fill="${i % 2 ? 'var(--dk)' : 'var(--lt)'}" style="pointer-events:none">${'abcdefgh'[f]}</text>`;
+      o += `<text x="2" y="${i * 40 + 9}" font-size="7" font-weight="700" fill="${i % 2 ? 'var(--lt)' : 'var(--dk)'}" style="pointer-events:none">${r}</text>`;
     }
-    for (const p of this.pieces()) { if (this.drag && this.drag.from === p.sq && this.drag.moved) continue; const [x, y] = this.xy(p.sq); o += `<use href="#${p.code}" data-sq="${p.sq}" x="${x}" y="${y}"/>`; }
-    if (this.sel) for (const m of g.moves({ square: this.sel, verbose: true })) {
-      const [x, y] = this.xy(m.to);
-      o += m.captured ? `<circle cx="${x + 20}" cy="${y + 20}" r="17" fill="none" stroke="#0005" stroke-width="3.5"/>` : `<circle cx="${x + 20}" cy="${y + 20}" r="6" fill="#0004"/>`;
+    o += '<g id="hover"></g>';
+    for (const p of this.pieces()) { const [x, y] = this.xy(p.sq); const ghost = this.drag && this.drag.moved && this.drag.from === p.sq; o += `<use href="#${p.code}" data-sq="${p.sq}" x="${x}" y="${y}"${ghost ? ' opacity=".3"' : ''}/>`; }
+    if (this.sel) for (const t of this.targets(this.sel)) {
+      const [x, y] = this.xy(t.to), col = t.pre ? '#a3303055' : '#0004';
+      o += t.cap ? `<circle cx="${x + 20}" cy="${y + 20}" r="17" fill="none" stroke="${t.pre ? '#a3303066' : '#0005'}" stroke-width="3.5"/>` : `<circle cx="${x + 20}" cy="${y + 20}" r="6" fill="${col}"/>`;
     }
     for (const a of this.arrows) o += this.arrow(a.from, a.to, a.c);
     if (this.badge && this.last) { const [x, y] = this.xy(this.last.to); o += `<circle cx="${x + 35}" cy="${y + 5}" r="8" fill="${this.badge.c}" stroke="#fff" stroke-width="1.2"/><text x="${x + 35}" y="${y + 8}" font-size="8" font-weight="700" text-anchor="middle" fill="#fff">${this.badge.s}</text>`; }
-    if (this.drag && this.drag.moved) o += `<use href="#${this.drag.code}" x="${this.drag.x - 20}" y="${this.drag.y - 20}" style="pointer-events:none"/>`;
+    o += '<use id="dragGhost" href="#wp" x="-99" y="-99" style="pointer-events:none;display:none"/>';
     this.svg.innerHTML = o;
   }
   arrow(a, b, col) {
@@ -320,30 +362,99 @@ export class Board {
     const ex = x2 - ux * 12, ey = y2 - uy * 12, px = -uy, py = ux;
     return `<g opacity=".82" style="pointer-events:none"><line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width="7" stroke-linecap="round"/><polygon points="${x2 - ux * 2},${y2 - uy * 2} ${ex + px * 9},${ey + py * 9} ${ex - px * 9},${ey - py * 9}" fill="${col}"/></g>`;
   }
-  mine(sq) { const g = new Chess(this.fen); const p = g.get(sq); return p && p.color === g.turn() && p.color === this.color; }
   local(e) { const r = this.svg.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 320, (e.clientY - r.top) / r.height * 320]; }
   down(e) {
-    if (!this.interactive) return; const sq = this.sqAt(e); if (!sq) return;
-    if (this.sel && this.sel !== sq && this.tryMove(this.sel, sq)) return;
-    if (this.mine(sq)) {
-      e.preventDefault(); this.svg.setPointerCapture(e.pointerId);
-      const [x, y] = this.local(e); const p = this.pieces().find(p => p.sq === sq);
-      this.drag = { from: sq, code: p.code, x, y, moved: false, wasSel: this.sel === sq }; this.sel = sq; this.draw();
-    } else { this.sel = null; this.draw(); }
+    if (e.button === 2) return;
+    unlockAudio();
+    const sq = this.sqAt(e); if (!sq) return;
+    if (!this.interactive && !this.premoveOk && this.color !== 'both') return;
+    if (this.sel && this.sel !== sq && this.targets(this.sel).some(t => t.to === sq)) { e.preventDefault(); this.commit(this.sel, sq); return; }
+    if (this.canPick(sq)) {
+      e.preventDefault(); try { this.svg.setPointerCapture(e.pointerId); } catch {}
+      const [x, y] = this.local(e);
+      this.drag = { from: sq, code: this.pieceAt(sq).code, x0: x, y0: y, moved: false, wasSel: this.sel === sq };
+      this.sel = sq; if (!this.myTurn()) this.clearPremove(); this.draw();
+    } else { if (this.premove) this.clearPremove(); this.sel = null; this.draw(); }
   }
-  moveDrag(e) { if (!this.drag) return; const [x, y] = this.local(e); if (Math.hypot(x - this.drag.x, y - this.drag.y) > 4) this.drag.moved = true; this.drag.x = x; this.drag.y = y; if (this.drag.moved) this.draw(); }
+  moveDrag(e) {
+    if (!this.drag) return; const [x, y] = this.local(e);
+    if (!this.drag.moved && Math.hypot(x - this.drag.x0, y - this.drag.y0) > 3) {
+      this.drag.moved = true; this.showGhost();
+    }
+    if (!this.drag.moved) return;
+    const gh = this.svg.querySelector('#dragGhost'); this.drag.gx = x - 20; this.drag.gy = y - 22; gh.setAttribute('x', x - 20); gh.setAttribute('y', y - 22);
+    const sq = this.sqAt(e), hv = this.svg.querySelector('#hover');
+    if (hv) { if (sq) { const [hx, hy] = this.xy(sq); hv.innerHTML = `<rect x="${hx}" y="${hy}" width="40" height="40" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="2.5"/>`; } else hv.innerHTML = ''; }
+  }
+  showGhost() {
+    const el = this.svg.querySelector(`use[data-sq="${this.drag.from}"]`); if (el) el.setAttribute('opacity', '.3');
+    const gh = this.svg.querySelector('#dragGhost'); gh.setAttribute('href', '#' + this.drag.code); gh.style.display = '';
+    if (this.drag.gx != null) { gh.setAttribute('x', this.drag.gx); gh.setAttribute('y', this.drag.gy); }
+  }
+  cancelDrag() { this.drag = null; this.draw(); }
   up(e) {
     if (!this.drag) return; const d = this.drag; this.drag = null; const sq = this.sqAt(e);
-    if (d.moved && sq && sq !== d.from) { if (!this.tryMove(d.from, sq)) { this.sel = null; this.draw(); } return; }
-    if (!d.moved && d.wasSel) this.sel = null;
+    if (d.moved) {
+      if (sq && sq !== d.from && this.targets(d.from).some(t => t.to === sq)) { this.commit(d.from, sq, true); return; }
+      this.sel = null; this.draw(); return;
+    }
+    if (d.wasSel) this.sel = null;
     this.draw();
   }
-  tryMove(from, to) {
+  commit(from, to, dragged = false) {
+    this.sel = null;
+    if (!this.myTurn()) { // premove
+      const p = this.pieceAt(from); const promo = p && p.code[1] === 'p' && (to[1] === '8' || to[1] === '1') ? 'q' : undefined;
+      this.premove = { from, to, promotion: promo }; play('premove'); this.draw(); this.onPremove && this.onPremove(this.premove); return;
+    }
     const g = new Chess(this.fen);
     const ms = g.moves({ square: from, verbose: true }).filter(m => m.to === to);
-    if (!ms.length) { if (this.mine(to)) return false; this.sel = null; this.draw(); return true; }
-    this.sel = null;
-    if (ms.length > 1 || ms[0].promotion) { this.onMove && this.onMove({ from, to, promotion: 'ask' }); return true; }
-    this.onMove && this.onMove({ from, to }); return true;
+    if (!ms.length) { this.draw(); return; }
+    this.draw();
+    if (ms[0].promotion) this.onMove && this.onMove({ from, to, promotion: 'ask', dragged });
+    else this.onMove && this.onMove({ from, to, dragged });
   }
+}
+
+/* ================= Explicar por qué una jugada es mejor ================= */
+const PN = { p: 'un peón', n: 'un caballo', b: 'un alfil', r: 'una torre', q: 'la dama', k: 'el rey' };
+const PNd = { p: 'el peón', n: 'el caballo', b: 'el alfil', r: 'la torre', q: 'la dama', k: 'el rey' };
+function matOf(fen, c) { let t = 0; for (const ch of fen.split(' ')[0]) { const l = ch.toLowerCase(); if (VAL[l] && (ch === ch.toUpperCase()) === (c === 'w')) t += VAL[l]; } return t; }
+// fen: posición antes de mover; pv: línea del motor (uci); c: bando; s: evaluación de esa línea (blancas)
+export function whyBest(fen, pv, c, s) {
+  const line = pvSan(fen, pv, 8); if (!line.length) return '';
+  const m = line[0], opp = c === 'w' ? 'b' : 'w', out = [];
+  if (s && s.mate != null && (c === 'w' ? s.mate > 0 : s.mate < 0)) return `porque fuerza mate en ${Math.abs(s.mate)}`;
+  // material ganado a lo largo de la línea
+  const d0 = matOf(fen, c) - matOf(fen, opp);
+  const at = line[Math.min(line.length, 5) - 1]; const d1 = matOf(at.after, c) - matOf(at.after, opp);
+  const gain = d1 - d0;
+  if (m.captured && VAL[m.captured] >= 3 && gain >= 2) out.push(`porque captura ${PN[m.captured]} y sales ganando material`);
+  else if (gain >= 2) {
+    const big = line.slice(1, 5).filter((x, i) => i % 2 === 1 && x.captured).sort((a, b) => VAL[b.captured] - VAL[a.captured])[0];
+    out.push(big ? `porque tras ${line.slice(0, Math.min(line.indexOf(big) + 1, 5)).map(x => x.san).join(' ')} ganas ${PN[big.captured]}` : 'porque gana material en pocas jugadas');
+  }
+  if (!out.length) {
+    const a = new Chess(m.after);
+    if (m.san.includes('+')) out.push('porque da jaque y quita la iniciativa al rival');
+    else if (m.san.startsWith('O-O')) out.push('porque pone tu rey a salvo y conecta las torres');
+    else {
+      // ¿ataca algo valioso?
+      const targets = [];
+      for (const r of a.board()) for (const p of r) if (p && p.color === opp && VAL[p.type] >= 3) {
+        const att = a.attackers(p.square, c); if (att.includes(m.to)) targets.push(p);
+      }
+      targets.sort((x, y) => VAL[y.type] - VAL[x.type]);
+      if (targets[0]) out.push(`porque ataca ${PNd[targets[0].type]} del rival`);
+      else {
+        // ¿salva una pieza atacada?
+        const b = new Chess(fen); const moved = b.get(m.from);
+        if (moved && VAL[moved.type] >= 3 && b.attackers(m.from, opp).length && !a.attackers(m.to, opp).length) out.push(`porque saca ${PNd[moved.type]} de un ataque`);
+        else if (['n', 'b'].includes(m.piece) && (m.from[1] === '1' || m.from[1] === '8')) out.push('porque desarrolla una pieza y prepara el enroque');
+        else if (m.piece === 'p' && ['d', 'e'].includes(m.to[0])) out.push('porque lucha por el centro');
+        else out.push('porque mejora tu posición sin dejar debilidades');
+      }
+    }
+  }
+  return out.join(', ');
 }

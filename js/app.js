@@ -1,4 +1,4 @@
-import { Chess, Engine, Board, esc, evalPos, classify, summary, CLS, ORDER, fmt, wW, forC, pvSan, loadBook, bookInfo, openingEs, play, moveSound, sound, THEMES, estRating } from './core.js';
+import { Chess, Engine, Board, esc, evalPos, classify, summary, CLS, ORDER, fmt, wW, forC, pvSan, loadBook, bookInfo, openingEs, play, moveSound, sound, THEMES, estRating, whyBest, unlockAudio } from './core.js';
 
 const $ = id => document.getElementById(id);
 const ls = {
@@ -6,16 +6,47 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 };
 const toast = (t, ms = 2600) => { const el = $('toast'); el.textContent = t; el.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hide'), ms); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ================= Ajustes ================= */
-const S = Object.assign({ name: '', user: ls.get('rp_user', ''), persona: ls.get('rp_persona', 'lia'), voice: 'key', theme: 'pizarra', nota: ls.get('rp_nota', 'es'), sound: true }, ls.get('rp2_set', {}));
+const S = Object.assign({ name: '', user: ls.get('rp_user', ''), persona: 'lia', voice: 'key', voiceName: '', theme: 'pizarra', nota: ls.get('rp_nota', 'es'), sound: true,
+  showEval: true, postSummary: true, showTimes: true, showIcons: true }, ls.get('rp2_set', {}));
+if (S.persona === 'bruno') S.persona = 'elena'; if (S.persona === 'chispa') S.persona = 'rayo';
+
+// Entrenadores: estilos originales (no imitan a personas reales).
 const PERSONAS = {
-  lia:    { name: 'Lía', col: '#2f8fb0', hair: '#5a3825', voice: 'airy', desc: 'paciente y cálida, como una profesora que celebra cada avance y explica con calma',
-            good: ['¡Muy bien!', 'Así se hace.', 'Me encanta esta jugada.'], bad: ['Tranquilo, de esto se aprende.', 'No pasa nada, fíjate en esto.', 'Aquí hay una lección.'], hi: ['Mira esto con calma.', 'Vamos a ver.', 'Fíjate bien.'] },
-  bruno:  { name: 'Bruno', col: '#b8543a', hair: '#222', voice: 'rounded', desc: 'directo y exigente, como un entrenador de competición que va al grano sin rodeos',
-            good: ['Correcto.', 'Eso es.', 'Sólido.'], bad: ['No.', 'Esto no se puede regalar.', 'Aquí fallaste.'], hi: ['Atento.', 'Analicemos.', 'Concentración.'] },
-  chispa: { name: 'Chispa', col: '#7a5bbf', hair: '#e0b22b', voice: 'glassy', desc: 'bromista y con mucha energía, que explica con humor y comparaciones divertidas pero con contenido serio',
-            good: ['¡Pum! Qué jugadón.', 'Eso huele a maestro.', '¡Toma ya!'], bad: ['Ay, ay, ay…', 'Eso dolió hasta aquí.', 'El tablero está llorando.'], hi: ['¡A ver qué tenemos!', 'Uy, momento interesante.', 'Agárrate.'] }
+  lia: { name: 'Lía', tag: 'Profesora paciente', col: '#2f8fb0', hair: '#5a3825', face: 0, voice: 'airy', rate: 1, pitch: 1.05,
+    desc: 'paciente y cálida, como una profesora que celebra cada avance y explica con calma',
+    good: ['¡Muy bien!', 'Así se hace.', 'Me encanta esta jugada.', 'Bien pensado.', 'Perfecto, sigue así.'],
+    ok: ['Jugada sólida.', 'Bien, tranquilo y seguro.', 'Correcto.', 'Sigue el plan.'],
+    bad: ['Tranquilo, de esto se aprende.', 'No pasa nada, fíjate en esto.', 'Aquí hay una lección.', 'Vamos a ver qué pasó aquí.'],
+    oppGood: ['Tu rival también juega bien.', 'Buena respuesta de tu rival.', 'Tu rival no se deja.'],
+    oppBad: ['¡Atención! Tu rival se equivocó.', 'Tu rival acaba de fallar.', 'Aquí tu rival te dio una oportunidad.'],
+    end: ['Has hecho un buen trabajo hoy.', 'Cada partida te hace más fuerte.', 'Sigue practicando, vas por buen camino.'] },
+  elena: { name: 'Elena', tag: 'Gran Maestra serena', col: '#3c4a7a', hair: '#1d1d1d', face: 1, voice: 'rounded', rate: .97, pitch: .95,
+    desc: 'una Gran Maestra serena y precisa, que habla con calma, en frases cortas y técnicas, como una campeona del mundo analizando',
+    good: ['Precisa.', 'Exacto, eso es lo correcto.', 'Muy bien calculado.', 'Esa es la jugada.', 'Limpia.'],
+    ok: ['Razonable.', 'Jugable.', 'Sin problemas.', 'Natural.'],
+    bad: ['Esto es impreciso.', 'Aquí se pierde el hilo.', 'Hay que calcular un poco más.', 'No. Revisemos.'],
+    oppGood: ['El rival responde con precisión.', 'Respuesta correcta del rival.', 'Bien jugado por tu oponente.'],
+    oppBad: ['El rival comete un error.', 'Esto es una imprecisión del rival.', 'Aquí el rival se equivoca.'],
+    end: ['Revisa los momentos críticos con calma.', 'La precisión llega con el cálculo.', 'Buen material para estudiar.'] },
+  nico: { name: 'Nico', tag: 'Profe entusiasta', col: '#e0822f', hair: '#7a4a1e', face: 2, voice: 'buttery', rate: 1.06, pitch: 1.05,
+    desc: 'un profesor muy entusiasta, que explica principios con energía, usa exclamaciones y anima mucho, como un streamer que enseña ajedrez',
+    good: ['¡Eso es! ¡Qué buena!', '¡Mira esto, jugadón!', '¡Así se juega, señoras y señores!', '¡Bravo!', '¡Esa me encanta!'],
+    ok: ['Bien, bien.', 'Jugada sensata.', 'Correcto, seguimos.', 'Ok, tiene sentido.'],
+    bad: ['¡Uy, uy, uy! Espera, espera.', '¡Nooo! Mira lo que pasa aquí.', 'Ay, aquí se nos escapa algo.', '¡Cuidado con esto!'],
+    oppGood: ['¡Uf, tu rival también sabe!', 'Buena del rival, ojo.', 'El rival no regala nada.'],
+    oppBad: ['¡Ahí está! ¡El rival se equivocó!', '¡Oportunidad! El rival falló.', '¡Mira lo que acaba de hacer tu rival!'],
+    end: ['¡Gran partida para aprender!', '¡A seguir mejorando!', '¡Esto se pone bueno, vamos por más!'] },
+  rayo: { name: 'Rayo', tag: 'Campeón de blitz', col: '#7a5bbf', hair: '#e0b22b', face: 3, voice: 'glassy', rate: 1.1, pitch: 1.1,
+    desc: 'un campeón de partidas rápidas, seguro de sí mismo, bromista y directo, que comenta rápido y con humor',
+    good: ['¡Pum! Rapidito y bueno.', 'Eso es de crack.', 'Nada mal, nada mal.', '¡Toma ya!', 'Eso lo jugaría yo.'],
+    ok: ['Normal.', 'Va, va.', 'Pasa.', 'Correcto, siguiente.'],
+    bad: ['¡Ay! Eso dolió.', 'El tablero está llorando.', 'Mmm, esto no.', 'Uf, regalito.'],
+    oppGood: ['El rival tampoco es manco.', 'Bien del rival.', 'Ok, el rival se defiende.'],
+    oppBad: ['¡Regalo del rival!', 'El rival se durmió.', '¡Error del rival, a por él!'],
+    end: ['Otra y te va mejor.', 'Practica táctica y vuelve.', 'Nada mal. La próxima, más rápido.'] }
 };
 if (!PERSONAS[S.persona]) S.persona = 'lia';
 const BOTS = [
@@ -31,6 +62,9 @@ function applyTheme() { const t = THEMES[S.theme] || THEMES.pizarra; document.do
 applyTheme();
 const san = s => S.nota === 'es' ? s.replace(/[KQRBN]/g, c => ({ K: 'R', Q: 'D', R: 'T', B: 'A', N: 'C' }[c])) : s;
 const P = () => PERSONAS[S.persona];
+const pick = (arr, s) => arr[Math.abs(s) % arr.length];
+const PN = { p: 'el peón', n: 'el caballo', b: 'el alfil', r: 'la torre', q: 'la dama', k: 'el rey' };
+const moveNo = i => Math.ceil((i + 1) / 2);
 
 // avatares dibujados
 function avatar(o, size = 52) {
@@ -45,18 +79,20 @@ function avatar(o, size = 52) {
   if (o.face === 5) return `<svg class="av" width="${size}" height="${size}" viewBox="0 0 52 52"><circle cx="26" cy="26" r="26" fill="${o.col}"/><rect x="9" y="11" width="34" height="32" rx="9" fill="#3a4150"/>${faces[5]}<rect x="24" y="4" width="4" height="8" fill="#3a4150"/><circle cx="26" cy="4" r="3" fill="#e5785a"/></svg>`;
   return `<svg class="av" width="${size}" height="${size}" viewBox="0 0 52 52"><circle cx="26" cy="26" r="26" fill="${o.col}"/><circle cx="26" cy="28" r="17" fill="#f3d3b8"/><path d="M9 24q2-16 17-16t17 16q-6-7-17-7T9 24z" fill="${o.hair || '#3a2a22'}"/>${faces[o.face || 0]}</svg>`;
 }
-const coachAv = () => avatar({ col: P().col, hair: P().hair, face: S.persona === 'bruno' ? 1 : S.persona === 'chispa' ? 3 : 0 });
+const coachAv = (p = P()) => avatar({ col: p.col, hair: p.hair, face: p.face });
 const meAv = () => `<svg class="av" width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="8" fill="#3c4048"/><use href="#wp" x="0" y="0"/></svg>`;
 
 /* ================= Capacidades (Claude, voz, base de datos) ================= */
 let sample = null, tts = null, dict = null, db = null, uid = null, desktop = null;
 const synth = (() => { try { return window.speechSynthesis || null; } catch { return null; } })();
-let esVoice = null;
-function pickVoice() {
-  if (!synth) return; const vs = synth.getVoices();
-  esVoice = vs.find(v => /^es[-_](US|MX|419)/i.test(v.lang)) || vs.find(v => /^es[-_]ES/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang)) || null;
+// Elige la voz en español más natural disponible en el dispositivo.
+function voiceScore(v) {
+  let s = 0; const n = v.name.toLowerCase();
+  if (/natural|neural|online/.test(n)) s += 6; if (/premium|enhanced|mejorad|siri/.test(n)) s += 5; if (/google/.test(n)) s += 3;
+  if (/(us|mx|419)/i.test(v.lang)) s += 1; if (/compact|espeak/.test(n)) s -= 4; return s;
 }
-if (synth) { pickVoice(); try { synth.addEventListener('voiceschanged', pickVoice); } catch {} }
+const esVoices = () => synth ? synth.getVoices().filter(v => /^es/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a)) : [];
+const curVoice = () => { const vs = esVoices(); return vs.find(v => v.name === S.voiceName) || vs[0] || null; };
 const capsReady = (async () => {
   await Promise.resolve(); // espera a que el resto del módulo esté listo
   if (window.claude) {
@@ -71,21 +107,59 @@ const capsReady = (async () => {
 async function setupInstall() {
   try {
     if (!desktop || desktop.fs || !desktop.install) return;
-    const st = await desktop.install.state();
-    const b = $('hInstall');
+    const st = await desktop.install.state(); const b = $('hInstall');
     if (st === 'available') { b.textContent = 'Instalar app'; b.classList.remove('hide'); b.onclick = () => desktop.install.request().catch(() => {}); }
     else if (st === 'installed' && desktop.install.open) { b.textContent = 'Abrir app'; b.classList.remove('hide'); b.onclick = () => desktop.install.open().catch(() => {}); }
   } catch {}
 }
-function stopSpeak() { if (tts) try { tts.stop(); } catch {} if (synth) try { synth.cancel(); } catch {} }
 function refreshCaps() {
-  const inGame = mode !== null;
   $('bMore').classList.toggle('hide', !sample || mode === 'bot');
   $('askF').classList.toggle('hide', !sample || mode === 'bot');
   $('bMic').classList.toggle('hide', !dict);
   $('bSpeak').classList.toggle('hide', !(tts || synth) || mode === 'bot');
-  if (inGame && mode === 'review') renderSummary();
+  if (mode === 'review') renderSummary();
 }
+
+/* ================= Voz ================= */
+let speakId = 0;
+function stopSpeak() { speakId++; if (tts) try { tts.stop(); } catch {} if (synth) try { synth.cancel(); } catch {} }
+function speakable(t) {
+  const L = S.nota === 'es' ? { R: 'rey', D: 'dama', T: 'torre', A: 'alfil', C: 'caballo' } : { K: 'rey', Q: 'dama', R: 'torre', B: 'alfil', N: 'caballo' };
+  return t.replace(/Evaluación:[^.]*\.[^.]*\./g, '').replace(/Evaluación:.*$/s, '').replace(/[★✓□]/g, '').replace(/\(\s*\)/g, '')
+    .replace(/\bO-O-O\b/g, 'enroque largo').replace(/\bO-O\b/g, 'enroque corto')
+    .replace(/\b([KQRBNDTAC])?([a-h])?([1-8])?(x)?([a-h][1-8])(=([QRBNDTAC]))?([+#])?/g, (m, p, f, r, x, to, _, pr, ck) => {
+      if (p && !L[p]) return m;
+      let s = (p ? L[p] + ' ' : '') + (f && !p ? f + ' ' : '') + (x ? 'por ' : '') + to;
+      if (pr) s += ' corona ' + (L[pr] || pr); if (ck === '+') s += ', jaque'; if (ck === '#') s += ', jaque mate';
+      return s;
+    }).replace(/\s+/g, ' ').trim();
+}
+function setSpeaking(on) { const a = $('cAv').firstChild; if (a && a.classList) a.classList.toggle('speaking', on); }
+// Devuelve una promesa que se resuelve cuando termina de hablar.
+async function speak(text, force = false) {
+  if (!(tts || synth) || (!force && S.voice === 'off')) return;
+  const say = speakable(text).slice(0, 1900); if (!say) return;
+  const id = ++speakId; const p = P();
+  try {
+    setSpeaking(true);
+    if (tts) { try { tts.stop(); } catch {} await tts.speak(say, { language: 'es', voice: p.voice }); }
+    else {
+      synth.cancel();
+      // frases por separado: suena más natural y evita cortes en algunos navegadores
+      const parts = say.match(/[^.!?¡¿]+[.!?]*|[¡¿][^.!?]+[.!?]*/g) || [say];
+      for (const part of parts) {
+        if (id !== speakId) break;
+        await new Promise(res => {
+          const u = new SpeechSynthesisUtterance(part.trim()); const v = curVoice();
+          if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'es-ES';
+          u.rate = p.rate; u.pitch = p.pitch; u.onend = u.onerror = res; synth.speak(u); setTimeout(res, 20000);
+        });
+      }
+    }
+  } catch (e) { if (e && e.code === 'not_granted') { tts = null; refreshCaps(); } }
+  finally { if (id === speakId) setSpeaking(false); }
+}
+$('bSpeak').onclick = () => speak(($('ai').textContent || $('say').textContent), true);
 
 /* ================= Historial (guardado en tu cuenta) ================= */
 let games = [];
@@ -96,19 +170,16 @@ async function loadGames() {
     try {
       const snap = await Promise.race([db.collection(col()).get(), new Promise((_, r) => setTimeout(() => r(new Error('t')), 10000))]);
       const remote = snap.docs.map(d => d.data());
-      // subir lo que solo estaba en este navegador
       const ids = new Set(remote.map(g => g.id));
       for (const g of list) if (!ids.has(g.id)) { try { await db.doc(col() + '/' + g.id).set(g); remote.push(g); } catch {} }
       list = remote;
-    } catch { /* sin conexión: usamos la copia local */ }
+    } catch { /* sin conexión: copia local */ }
   }
-  // migrar el historial de la versión anterior
   const old = ls.get('rp_hist', null);
   if (old && old.length) {
     const ids = new Set(list.map(g => g.id));
     old.forEach((h, i) => {
-      const id = 'v1-' + hash(h.pgn || String(i));
-      if (ids.has(id)) return;
+      const id = 'v1-' + hash(h.pgn || String(i)); if (ids.has(id)) return;
       const rec = { id, ts: Date.now() - (i + 1) * 60000, w: h.w, b: h.b, r: h.r, me: h.me || null, acc: +h.acc || 0, opening: '', mode: 'analisis', pgn: h.pgn, pos: JSON.stringify(h.pos) };
       list.push(rec); if (db) db.doc(col() + '/' + id).set(rec).catch(() => {});
     });
@@ -132,7 +203,7 @@ function hash(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^=
 
 /* ================= Navegación ================= */
 const VIEWS = ['inicio', 'bots', 'analizar', 'historial', 'estadisticas', 'game'];
-let view = 'inicio';
+let view = 'inicio', mode = null;
 function route() {
   let h = location.hash.slice(1) || 'inicio';
   if (h === 'coach') { pickMode = 'coach'; h = 'bots'; } else if (h === 'bots') pickMode = 'bot';
@@ -149,9 +220,9 @@ function route() {
 const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
 window.addEventListener('hashchange', route);
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+document.addEventListener('pointerdown', () => unlockAudio(), { once: true });
 $('hHist').onclick = () => go('historial');
 
-/* ================= Tablero de inicio ================= */
 const homeBoard = new Board($('homeBoard'));
 homeBoard.set(new Chess().fen());
 
@@ -167,26 +238,24 @@ let pickMode = 'bot', pickBot = ls.get('rp2_bot', 'nora'), pickColor = 'w';
 function renderPick() {
   $('pickTitle').textContent = pickMode === 'coach' ? 'Jugar con entrenador' : 'Elige un bot';
   $('coachPick').classList.toggle('hide', pickMode !== 'coach');
-  $('coachSel').innerHTML = Object.entries(PERSONAS).map(([k, p]) => `<option value="${k}">${p.name}: ${p.desc.split(',')[0]}</option>`).join('');
+  $('coachSel').innerHTML = Object.entries(PERSONAS).map(([k, p]) => `<option value="${k}">${p.name} · ${p.tag}</option>`).join('');
   $('coachSel').value = S.persona;
   $('botList').innerHTML = BOTS.map(b => `<button class="bot ${b.id === pickBot ? 'on' : ''}" data-bot="${b.id}">${avatar(b, 72)}<b>${b.name}</b><small>${b.elo >= 2700 ? 'Maestro' : b.elo}</small></button>`).join('');
   const b = BOTS.find(b => b.id === pickBot) || BOTS[1];
   if (pickMode === 'coach') {
-    $('pickAv').innerHTML = coachAv(); $('pickName').textContent = P().name + ' · entrenador';
-    $('pickLine').textContent = `Jugarás contra ${b.name} (${b.elo >= 2700 ? 'maestro' : b.elo}). Yo te comentaré cada jugada en voz alta y podrás pedirme pistas o deshacer.`;
+    $('pickAv').innerHTML = coachAv(); $('pickName').textContent = `${P().name} · ${P().tag}`;
+    $('pickLine').textContent = `Jugarás contra ${b.name} (${b.elo >= 2700 ? 'maestro' : b.elo}). Te comentaré cada jugada en voz alta y podrás pedirme pistas o deshacer.`;
   } else { $('pickAv').innerHTML = avatar(b); $('pickName').textContent = `${b.name} · ${b.elo >= 2700 ? 'Maestro' : b.elo}`; $('pickLine').textContent = b.line; }
 }
 $('botList').onclick = e => { const b = e.target.closest('.bot'); if (!b) return; pickBot = b.dataset.bot; ls.set('rp2_bot', pickBot); renderPick(); };
-$('coachSel').onchange = () => { S.persona = $('coachSel').value; saveS(); renderPick(); };
+$('coachSel').onchange = () => { S.persona = $('coachSel').value; saveS(); renderPick(); speak(`Hola, soy ${P().name}. ${pick(P().good, Date.now())}`, true); };
 $('colorSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; pickColor = b.dataset.c; [...$('colorSeg').children].forEach(x => x.classList.toggle('on', x === b)); };
 $('bStart').onclick = () => startGame(pickMode, BOTS.find(b => b.id === pickBot) || BOTS[1], pickColor === 'r' ? (Math.random() < .5 ? 'w' : 'b') : pickColor);
 
 /* ================= Estado de la vista de partida ================= */
-let mode = null;          // 'bot' | 'coach' | 'review'
-let G = null;             // partida en juego
-let R = null;             // revisión
-let cur = 0, lineView = null, chat = [];
-const board = new Board($('board'), { onMove: mv => userMove(mv) });
+let G = null, R = null, cur = 0, lineView = null, chat = [], explore = null, auto = null;
+const board = new Board($('board'), { onMove: mv => boardMove(mv), onPremove: pm => { if (G && mode !== 'review') G.premove = pm; } });
+function boardMove(mv) { if (mode === 'review') exploreMove(mv); else userMove(mv); }
 
 function setEval(s) {
   const p = wW(s); const fl = board.flip; const showP = fl ? 100 - p : p;
@@ -209,94 +278,78 @@ function setPlayers({ w, b, wAv, bAv, wInfo = '', bInfo = '' }) {
   $('topName').innerHTML = T[0]; $('topAv').innerHTML = T[1]; $('topInfo').textContent = T[2];
   $('botName').innerHTML = B[0]; $('botAv').innerHTML = B[1]; $('botInfo').textContent = B[2];
 }
-function leaveGame() { stopSpeak(); if (botEngine) botEngine.stop(); if (G) G.dead = true; }
+function leaveGame() { stopAuto(); stopSpeak(); if (botEngine) botEngine.stop(); if (G) G.dead = true; }
+const fmtTime = s => s == null ? '' : s < 10 ? (Number.isInteger(s) ? s : s.toFixed(1)) + 's' : s < 60 ? Math.round(s) + 's' : Math.floor(s / 60) + 'm' + String(Math.round(s % 60)).padStart(2, '0');
 
-/* ================= Voz del entrenador ================= */
-function speakable(t) {
-  const L = S.nota === 'es' ? { R: 'rey', D: 'dama', T: 'torre', A: 'alfil', C: 'caballo' } : { K: 'rey', Q: 'dama', R: 'torre', B: 'alfil', N: 'caballo' };
-  return t.replace(/Evaluación:.*$/s, '').replace(/[★✓□]/g, '')
-    .replace(/\bO-O-O\b/g, 'enroque largo').replace(/\bO-O\b/g, 'enroque corto')
-    .replace(/\b([KQRBNDTAC])?([a-h])?([1-8])?(x)?([a-h][1-8])(=([QRBNDTAC]))?([+#])?/g, (m, p, f, r, x, to, _, pr, ck) => {
-      if (p && !L[p]) return m;
-      let s = (p ? L[p] + ' ' : '') + (f && !p ? f + ' ' : '') + (x ? (p ? 'por ' : 'por ') : '') + to;
-      if (pr) s += ' corona ' + (L[pr] || pr); if (ck === '+') s += ', jaque'; if (ck === '#') s += ', jaque mate';
-      return s;
-    });
-}
-async function speak(text, force = false) {
-  if (!(tts || synth) || (!force && S.voice === 'off')) return;
-  const say = speakable(text).slice(0, 1900).trim(); if (!say) return;
-  try {
-    $('cAv').firstChild && $('cAv').firstChild.classList.add('speaking');
-    if (tts) await tts.speak(say, { language: 'es', voice: P().voice });
-    else await new Promise(res => {
-      synth.cancel(); const u = new SpeechSynthesisUtterance(say); u.lang = esVoice ? esVoice.lang : 'es-ES'; if (esVoice) u.voice = esVoice;
-      u.rate = S.persona === 'chispa' ? 1.1 : S.persona === 'bruno' ? 1.05 : 1; u.pitch = S.persona === 'bruno' ? .85 : S.persona === 'chispa' ? 1.2 : 1.05;
-      u.onend = u.onerror = res; synth.speak(u); setTimeout(res, 60000);
-    });
-  }
-  catch (e) { if (e && e.code === 'not_granted') { tts = null; refreshCaps(); } }
-  finally { $('cAv').firstChild && $('cAv').firstChild.classList.remove('speaking'); }
-}
-$('bSpeak').onclick = () => speak(($('ai').textContent || $('say').textContent), true);
-
-/* ================= Texto del entrenador ================= */
-const pick = (arr, s) => arr[s % arr.length];
-const PN = { p: 'el peón', n: 'el caballo', b: 'el alfil', r: 'la torre', q: 'la dama', k: 'el rey' };
-function coachText(x, pos, me, opening) {
+/* ================= Textos del entrenador ================= */
+const isKey = k => !['best', 'excellent', 'good', 'book', 'forced'].includes(k);
+const shortSay = (x, p) => ({ book: 'Teoría.', best: pick(p.good, x.i), excellent: pick(p.ok, x.i), good: pick(p.ok, x.i + 1), forced: 'Forzada.' }[x.k] || '');
+// x: jugada clasificada; pos: posiciones evaluadas (o null en juego); me: bando del alumno (o null)
+function coachText(x, pos, me, opening, { short = false } = {}) {
   const p = P(), w = x.why, k = x.k, s = x.i;
   const B = w.bestSan ? san(w.bestSan) : null;
-  const tu = me ? me === x.c : true;
-  const subj = me ? (tu ? 'Tú' : 'Tu rival') : (x.c === 'w' ? 'Las blancas' : 'Las negras');
+  const S2 = san(x.m.san);
+  const mine = me ? me === x.c : null;
   const t = [];
+  const before = pos ? pos[x.i] : null, after = pos ? pos[x.i + 1] : null;
+  const why = before && before.pv && !x.isBest ? whyBest(x.m.before, before.pv, x.c, before.s) : '';
+  if (mine === false) {
+    // jugada del rival: comentario en tercera persona y cómo aprovecharla
+    if (k === 'book') t.push(`Tu rival sigue la teoría${opening ? ': ' + opening : ''}.`);
+    else if (['brilliant', 'great'].includes(k)) t.push(`¡Ojo! ${S2} es una gran jugada de tu rival.`);
+    else if (!isKey(k)) t.push(short ? `${S2}. ${pick(p.oppGood, s)}` : `Tu rival juega ${S2}. ${pick(p.oppGood, s)}`);
+    else {
+      t.push(`${pick(p.oppBad, s)} ${S2} es ${CLS[k].n.toLowerCase() === 'garrafal' ? 'un error garrafal' : CLS[k].n.toLowerCase() === 'error' ? 'un error' : 'una ' + CLS[k].n.toLowerCase()}.`);
+      if (after && after.pv && after.pv[0]) {
+        const r = pvSan(x.m.after, after.pv, 1)[0];
+        if (r) t.push(`Ahora puedes aprovechar con ${san(r.san)}, ${whyBest(x.m.after, after.pv, me, after.s)}.`);
+      }
+    }
+    return t.join(' ');
+  }
+  const who = mine ? '' : (x.c === 'w' ? 'Las blancas' : 'Las negras');
   switch (k) {
-    case 'book': t.push(`Jugada de libro${opening ? ': ' + opening : ''}. Es teoría conocida de aperturas.`); break;
-    case 'brilliant': t.push(pick(p.good, s), `¡Brillante! ${subj} ${!me ? 'sacrifican' : tu ? 'sacrificas' : 'sacrifica'} ${PN[new Chess(x.m.after).get(x.m.to).type]} y la posición lo justifica.`); break;
+    case 'book': t.push(`Jugada de libro${opening ? ': ' + opening : ''}.`); break;
+    case 'brilliant': t.push(pick(p.good, s), `¡Brillante! ${mine ? 'Sacrificas' : who + ' sacrifican'} ${PN[new Chess(x.m.after).get(x.m.to).type]} y la posición lo justifica.`); break;
     case 'great': t.push(pick(p.good, s), 'Gran jugada: era prácticamente la única que mantenía la posición.'); break;
-    case 'best': t.push(pick(p.good, s), 'Es la mejor jugada según el motor.'); break;
-    case 'excellent': t.push(`Excelente. Casi tan buena como la mejor${B && !x.isBest ? ` (${B})` : ''}.`); break;
-    case 'good': t.push(`Buena jugada, aunque había algo más preciso${B ? `: ${B}` : ''}.`); break;
-    case 'forced': t.push('Jugada forzada: era el único movimiento legal.'); break;
-    case 'inaccuracy': t.push(pick(p.hi, s), 'Imprecisión.'); break;
-    case 'mistake': t.push(pick(p.bad, s), 'Error.'); break;
+    case 'best': t.push(short ? pick(p.good, s) : pick(p.good, s) + ' Es la mejor jugada.'); break;
+    case 'excellent': t.push(short ? pick(p.ok, s) : `Excelente.${B && !x.isBest ? ` Casi tan buena como ${B}.` : ''}`); break;
+    case 'good': t.push(short ? pick(p.ok, s) : `Buena, aunque ${B ? B + ' era más precisa' + (why ? ', ' + why : '') : 'había algo más preciso'}.`); break;
+    case 'forced': t.push('Jugada forzada: era la única legal.'); break;
+    case 'inaccuracy': t.push(pick(p.bad, s), `${S2} es una imprecisión.`); break;
+    case 'mistake': t.push(pick(p.bad, s), `${S2} es un error.`); break;
     case 'miss': t.push(pick(p.bad, s), 'Oportunidad perdida: el rival acababa de fallar y no se castigó.'); break;
-    case 'blunder': t.push(pick(p.bad, s), 'Garrafal.'); break;
+    case 'blunder': t.push(pick(p.bad, s), `${S2} es un error garrafal.`); break;
   }
-  if (['inaccuracy', 'mistake', 'miss', 'blunder', 'good'].includes(k)) {
-    if (w.missedMate) t.push(`¡Había mate en ${w.missedMate}${B ? ` empezando por ${B}` : ''}!`);
-    if (w.allowsMate) t.push(`Esto permite mate en ${w.allowsMate}: ${w.reply.slice(0, 3).map(san).join(' ')}.`);
-    else if (w.loses && k !== 'good') t.push(`El rival responde ${san(w.loses.san)} y se lleva ${PN[w.loses.captured]}.`);
-    if (w.couldWin && !w.missedMate) t.push(`Con ${san(w.couldWin.san)} se ganaba ${PN[w.couldWin.captured]}.`);
-    else if (B && k !== 'good' && !w.missedMate) t.push(`Lo mejor era ${B}.`);
+  if (['inaccuracy', 'mistake', 'miss', 'blunder'].includes(k)) {
+    if (w.allowsMate) t.push(`Permite mate en ${w.allowsMate}: ${w.reply.slice(0, 3).map(san).join(' ')}.`);
+    else if (w.loses) t.push(`El rival responde ${san(w.loses.san)} y se lleva ${PN[w.loses.captured]}.`);
+    if (w.missedMate) t.push(`¡Había mate en ${w.missedMate} con ${B}!`);
+    else if (B) t.push(`Lo mejor era ${B}${why ? ', ' + why : ''}.`);
   }
-  if (pos) t.push(`Evaluación: ${fmt(pos[x.i].s)} → ${fmt(pos[x.i + 1].s)}.`);
+  if (pos && !short) t.push(`Evaluación: ${fmt(pos[x.i].s)} → ${fmt(pos[x.i + 1].s)}.`);
   return t.join(' ');
 }
-const isKey = k => !['best', 'excellent', 'good', 'book', 'forced'].includes(k);
 
 /* ================= Jugar (bots y entrenador) ================= */
 function startGame(kind, bot, color) {
   leaveGame();
-  mode = kind; R = null; chat = []; lineView = null;
-  const g = new Chess();
-  const myName = S.name || 'Tú';
+  mode = kind; R = null; chat = []; lineView = null; explore = null;
+  const g = new Chess(); const myName = S.name || S.user || 'Tú';
   g.setHeader('Event', kind === 'coach' ? 'Partida con entrenador' : 'Partida contra bot');
   g.setHeader('Date', new Date().toLocaleDateString('en-CA').replace(/-/g, '.'));
   g.setHeader('White', color === 'w' ? myName : bot.name);
   g.setHeader('Black', color === 'b' ? myName : bot.name);
-  G = { g, bot, color, evals: new Map(), cls: {}, over: false, view: null, thinking: false, hints: 0, dead: false, resignArm: false };
-  board.flip = color === 'b'; board.color = color; board.interactive = true;
-  ['bBest', 'bLine'].forEach(id => $(id).classList.add('hide'));
+  G = { g, bot, color, evals: new Map(), cls: {}, over: false, view: null, thinking: false, hints: 0, dead: false, resignArm: false, times: [], t0: performance.now(), premove: null, kind };
+  board.flip = color === 'b'; board.color = color; board.premove = null;
+  ['bBest', 'bLine', 'bAuto', 'bBack'].forEach(id => $(id).classList.add('hide'));
   $('bHint').classList.toggle('hide', kind !== 'coach'); $('bUndo').classList.remove('hide');
   $('playCtrls').classList.remove('hide'); $('endCtrls').classList.add('hide'); $('sum').classList.add('hide');
   $('evalbar').classList.add('hide'); $('graph').classList.add('hide');
   $('ai').textContent = ''; $('opening').textContent = '';
-  if (kind === 'coach') { $('cAv').innerHTML = coachAv(); $('who').textContent = P().name + ' · entrenador'; $('say').textContent = `¡Empezamos! Juegas con ${color === 'w' ? 'blancas' : 'negras'} contra ${bot.name}. Piensa cada jugada: jaques, capturas y amenazas. Si te atascas, pídeme una pista.`; }
+  if (kind === 'coach') { $('cAv').innerHTML = coachAv(); $('who').textContent = `${P().name} · ${P().tag}`; $('say').textContent = `¡Empezamos! Juegas con ${color === 'w' ? 'blancas' : 'negras'} contra ${bot.name}. Antes de cada jugada piensa en jaques, capturas y amenazas. Si te atascas, pídeme una pista.`; }
   else { $('cAv').innerHTML = avatar(bot); $('who').textContent = bot.name; $('say').textContent = bot.line; }
-  refreshCaps();
-  renderLive();
-  go('partida');
-  play('start');
+  refreshCaps(); renderLive(); go('partida'); play('start');
   if (kind === 'coach') speak($('say').textContent);
   if (g.turn() !== color) setTimeout(botMove, 600); else if (kind === 'coach') evalCached(g.fen());
 }
@@ -311,17 +364,19 @@ function renderLive(animate) {
   const last = ply ? hist[ply - 1] : null;
   const c = last && G.cls[ply - 1];
   board.interactive = G.view == null && !G.over && !G.thinking && g.turn() === G.color;
+  board.premoveOk = G.view == null && !G.over && g.turn() !== G.color;
+  if (G.premove && !board.premove) board.premove = G.premove;
   board.set(fen, { last, badge: c && mode === 'coach' ? CLS[c.k] : null, animate });
-  const md = materialDiff(fen), me = S.name || 'Tú';
-  const bot = G.bot;
-  setPlayers({ w: G.color === 'w' ? esc(me) : `${esc(bot.name)} <small>(${bot.elo >= 2700 ? 'Maestro' : bot.elo})</small>`, b: G.color === 'b' ? esc(me) : `${esc(bot.name)} <small>(${bot.elo >= 2700 ? 'Maestro' : bot.elo})</small>`,
+  const md = materialDiff(fen), me = S.name || S.user || 'Tú', bot = G.bot;
+  const botLbl = `${esc(bot.name)} <small>(${bot.elo >= 2700 ? 'Maestro' : bot.elo})</small>`;
+  setPlayers({ w: G.color === 'w' ? esc(me) : botLbl, b: G.color === 'b' ? esc(me) : botLbl,
     wAv: G.color === 'w' ? meAv() : avatar(bot, 38), bAv: G.color === 'b' ? meAv() : avatar(bot, 38), wInfo: md > 0 ? '+' + md : '', bInfo: md < 0 ? '+' + (-md) : '' });
-  // lista de jugadas
   let o = '';
   hist.forEach((m, i) => {
     if (m.color === 'w') o += `<span class="n">${i / 2 + 1}.</span>`;
-    const cc = G.cls[i]; const dot = cc && mode === 'coach' && cc.k !== 'best' && cc.k !== 'excellent' && cc.k !== 'good' && cc.k !== 'forced' ? `<span class="dot" style="background:${CLS[cc.k].c}">${CLS[cc.k].s}</span>` : '';
-    o += `<button class="mv ${i + 1 === ply ? 'on' : ''}" data-i="${i + 1}">${dot}${esc(san(m.san))}</button>`;
+    const cc = G.cls[i]; const dot = S.showIcons && cc && mode === 'coach' && !['best', 'excellent', 'good', 'forced'].includes(cc.k) ? `<span class="dot" style="background:${CLS[cc.k].c}">${CLS[cc.k].s}</span>` : '';
+    const tm = S.showTimes && G.times[i] != null ? `<small class="tm">${fmtTime(G.times[i])}</small>` : '';
+    o += `<button class="mv ${i + 1 === ply ? 'on' : ''}" data-i="${i + 1}">${dot}${esc(san(m.san))}${tm}</button>`;
   });
   $('moves').innerHTML = o; scrollMoves();
   const bk = [...hist].slice(0, ply).reverse().map(m => bookInfo(m.after)).find(b => b && b.name);
@@ -338,39 +393,46 @@ function askPromo(color, cb) {
 $('promo').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('dPromo').classList.add('hide'); promoCb && promoCb(b.dataset.p); };
 
 function userMove(mv) {
-  if (mode === 'review' || !G || G.over || G.thinking) return;
+  if (!G || G.over || G.thinking || G.g.turn() !== G.color) return;
   if (mv.promotion === 'ask') return askPromo(G.color, p => userMove({ from: mv.from, to: mv.to, promotion: p }));
-  let m; try { m = G.g.move(mv); } catch { play('illegal'); return; }
-  afterMove(m, true);
+  let m; try { m = G.g.move({ from: mv.from, to: mv.to, promotion: mv.promotion }); } catch { play('illegal'); return; }
+  G.times[G.g.history().length - 1] = (performance.now() - G.t0) / 1000; G.t0 = performance.now();
+  afterMove(m, true, !mv.dragged);
 }
-function afterMove(m, byUser) {
+async function afterMove(m, byUser, animate = true) {
   moveSound(m);
-  const ply = G.g.history().length - 1;
-  renderLive(m);
-  if (mode === 'coach' && byUser) coachComment(m, ply);
-  else if (mode === 'bot' && byUser && m.captured && ['q', 'r'].includes(m.captured)) botSay(pick(['¡Ay! No vi eso.', 'Uy, mi pieza...', 'Bien visto.'], ply));
-  if (checkEnd()) return;
-  if (byUser) setTimeout(botMove, 250);
-  else if (mode === 'coach') evalCached(G.g.fen());
+  const ply = G.g.history().length - 1; const myG = G;
+  renderLive(animate ? m : null);
+  if (mode === 'bot' && byUser && m.captured && ['q', 'r'].includes(m.captured)) $('say').textContent = pick(['¡Ay! No vi eso.', 'Uy, mi pieza...', 'Bien visto.'], ply);
+  if (checkEnd()) { if (mode === 'coach' && byUser) coachComment(m, ply); return; }
+  if (byUser) {
+    if (mode === 'coach') { G.thinking = true; renderLive(); await coachComment(m, ply); if (myG !== G || G.dead) return; G.thinking = false; }
+    setTimeout(botMove, mode === 'coach' ? 150 : 250);
+  } else {
+    if (mode === 'coach') evalCached(G.g.fen());
+    if (G.premove) { const pm = G.premove; G.premove = null; board.premove = null; setTimeout(() => tryPremove(pm), 60); }
+  }
 }
-function botSay(t) { if (mode === 'bot') { $('say').textContent = t; } }
+function tryPremove(pm) {
+  if (!G || G.over || G.g.turn() !== G.color) return;
+  const legal = G.g.moves({ verbose: true }).some(m => m.from === pm.from && m.to === pm.to);
+  if (!legal) { renderLive(); return; }
+  userMove({ from: pm.from, to: pm.to, promotion: pm.promotion || 'q' });
+}
 
 async function chooseBotMove(fen, bot) {
   const g = new Chess(fen), legal = g.moves({ verbose: true });
-  if (legal.length === 1) return { from: legal[0].from, to: legal[0].to, promotion: legal[0].promotion };
-  if (bot.book && Math.random() < bot.book) {
-    const bk = legal.filter(m => bookInfo(m.after));
-    if (bk.length && +fen.split(' ')[5] < 15) { const m = bk[Math.floor(Math.random() * bk.length)]; return { from: m.from, to: m.to, promotion: m.promotion }; }
-  }
-  if (bot.rnd && Math.random() < bot.rnd) { const m = legal[Math.floor(Math.random() * legal.length)]; return { from: m.from, to: m.to, promotion: m.promotion }; }
+  const pl = m => ({ from: m.from, to: m.to, promotion: m.promotion });
+  if (legal.length === 1) return pl(legal[0]);
+  if (bot.book && Math.random() < bot.book) { const bk = legal.filter(m => bookInfo(m.after)); if (bk.length && +fen.split(' ')[5] < 15) return pl(bk[Math.floor(Math.random() * bk.length)]); }
+  if (bot.rnd && Math.random() < bot.rnd) return pl(legal[Math.floor(Math.random() * legal.length)]);
   const L = await botE().analyze(fen, { depth: bot.depth, multipv: bot.temp ? 5 : 1 });
   const lines = Object.values(L).filter(l => l.pv && l.pv[0]);
-  if (!lines.length) { const m = legal[0]; return { from: m.from, to: m.to, promotion: m.promotion }; }
+  if (!lines.length) return pl(legal[0]);
   const v = l => l.mate != null ? (l.mate > 0 ? 10000 - l.mate * 10 : -10000 - l.mate * 10) : l.cp;
   let pickL = lines[0];
   if (bot.temp) {
-    const best = Math.max(...lines.map(v));
-    const ws = lines.map(l => Math.exp(-(best - v(l)) / bot.temp)); const tot = ws.reduce((a, b) => a + b, 0);
+    const best = Math.max(...lines.map(v)); const ws = lines.map(l => Math.exp(-(best - v(l)) / bot.temp)); const tot = ws.reduce((a, b) => a + b, 0);
     let r = Math.random() * tot; for (let i = 0; i < lines.length; i++) { r -= ws[i]; if (r <= 0) { pickL = lines[i]; break; } }
   }
   const u = pickL.pv[0]; return { from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] };
@@ -380,29 +442,32 @@ async function botMove() {
   const myG = G; G.thinking = true; renderLive();
   const t0 = performance.now();
   const mv = await chooseBotMove(G.g.fen(), G.bot);
-  const wait = Math.max(0, 350 + Math.random() * 600 - (performance.now() - t0));
-  await new Promise(r => setTimeout(r, wait));
+  await sleep(Math.max(0, 300 + Math.random() * 500 - (performance.now() - t0)));
   if (myG !== G || G.dead || G.over) return;
   G.thinking = false;
-  let m; try { m = G.g.move(mv); } catch { G.thinking = false; renderLive(); return; }
+  let m; try { m = G.g.move(mv); } catch { renderLive(); return; }
+  G.times[G.g.history().length - 1] = (performance.now() - t0) / 1000; G.t0 = performance.now();
   if (G.view != null) G.view = null;
   afterMove(m, false);
 }
 
 async function coachComment(m, ply) {
-  const myG = G; const before = await evalCached(m.before), after = await evalCached(m.after);
+  const myG = G;
+  $('who').textContent = `${P().name} está mirando tu jugada…`;
+  const before = await evalCached(m.before), after = await evalCached(m.after);
   if (myG !== G || G.dead) return;
   let prevLoss = 0;
   if (ply > 0) { const pm = G.g.history({ verbose: true })[ply - 1]; const pb = G.evals.get(pm.before), pa = G.evals.get(pm.after); if (pb && pa) { const [b1, a1] = await Promise.all([pb, pa]); prevLoss = Math.max(0, forC(b1.s, pm.color) - forC(a1.s, pm.color)); } }
-  let inBook = true; const hist = G.g.history({ verbose: true }); for (let i = 0; i <= ply; i++) if (!bookInfo(hist[i].after)) { inBook = false; break; }
+  let inBook = true; const hist = G.g.history({ verbose: true }); for (let i = 0; i <= ply && i < hist.length; i++) if (!bookInfo(hist[i].after)) { inBook = false; break; }
   const x = classify(m, ply, before, after, prevLoss, inBook);
   G.cls[ply] = x;
   const bk = bookInfo(m.after);
-  const txt = coachText(x, null, G.color, bk && bk.name ? openingEs(bk.name) : '');
+  const pos = []; pos[ply] = before; pos[ply + 1] = after;
+  const txt = coachText(x, pos, G.color, bk && bk.name ? openingEs(bk.name) : '').replace(/ Evaluación:.*$/, '');
   if (G.view == null) renderLive();
-  $('who').innerHTML = `<span class="cls"><span class="dot" style="background:${CLS[x.k].c}">${CLS[x.k].s}</span>${esc(san(m.san))} · ${CLS[x.k].n}</span>`;
+  $('who').innerHTML = `<span class="cls"><span class="dot" style="background:${CLS[x.k].c}">${CLS[x.k].s}</span>Tu jugada ${esc(san(m.san))} · ${CLS[x.k].n}</span>`;
   $('say').textContent = txt; $('ai').textContent = ''; chat = [];
-  if (S.voice === 'all' || (S.voice === 'key' && isKey(x.k)) || (S.voice === 'key' && x.k === 'brilliant')) speak(txt);
+  if (S.voice === 'all' || (S.voice === 'key' && isKey(x.k))) await speak(txt);
 }
 
 $('bHint').onclick = async () => {
@@ -412,17 +477,16 @@ $('bHint').onclick = async () => {
   G.hints++;
   const u = e.pv[0], m = pvSan(G.g.fen(), [u])[0];
   board.set(board.fen, { last: board.last, arrows: [{ from: u.slice(0, 2), to: u.slice(2, 4), c: 'var(--best)' }] });
-  board.interactive = true;
-  const t = `Mira esta idea: ${san(m.san)}. ${m.captured ? 'Captura ' + PN[m.captured] + '.' : m.san.includes('+') ? 'Da jaque.' : 'Piensa qué amenaza crea.'}`;
-  $('say').textContent = t; speak(t);
+  const t = `Mira esta idea: ${san(m.san)}, ${whyBest(G.g.fen(), e.pv, G.color, e.s)}.`;
+  $('say').textContent = t; speak(t, true);
 };
 $('bUndo').onclick = () => {
   if (!G || G.thinking || mode === 'review') return;
   if (G.over) { G.over = false; $('playCtrls').classList.remove('hide'); $('endCtrls').classList.add('hide'); }
   const g = G.g; if (!g.history().length) return;
   g.undo(); if (g.turn() !== G.color && g.history().length) g.undo();
-  delete G.cls[g.history().length]; delete G.cls[g.history().length + 1];
-  G.view = null; play('move'); renderLive();
+  const n = g.history().length; Object.keys(G.cls).forEach(k => { if (+k >= n) delete G.cls[k]; }); G.times.length = n;
+  G.premove = null; board.premove = null; G.view = null; play('move'); renderLive();
   if (g.turn() !== G.color) setTimeout(botMove, 400);
 };
 $('bResign').onclick = () => {
@@ -432,7 +496,7 @@ $('bResign').onclick = () => {
   endGame(G.color === 'w' ? '0-1' : '1-0', 'Te rendiste');
 };
 $('bNewGame').onclick = () => { pickMode = mode === 'coach' ? 'coach' : 'bot'; go(pickMode === 'coach' ? 'coach' : 'bots'); };
-$('bAgain').onclick = () => G && startGame(mode === 'review' ? 'bot' : mode, G.bot, G.color);
+$('bAgain').onclick = () => G && startGame(G.kind === 'coach' ? 'coach' : 'bot', G.bot, G.color);
 
 function checkEnd() {
   const g = G.g; if (!g.isGameOver()) return false;
@@ -441,14 +505,13 @@ function checkEnd() {
   return true;
 }
 function endGame(result, why) {
-  G.over = true; G.g.setHeader('Result', result); G.result = result;
-  board.interactive = false; play('end');
-  const won = (result === '1-0' && G.color === 'w') || (result === '0-1' && G.color === 'b');
-  const draw = result === '1/2-1/2';
+  G.over = true; G.g.setHeader('Result', result); G.result = result; G.premove = null; board.premove = null;
+  board.interactive = false; board.premoveOk = false; play('end');
+  const won = (result === '1-0' && G.color === 'w') || (result === '0-1' && G.color === 'b'), draw = result === '1/2-1/2';
   $('endTitle').textContent = draw ? 'Tablas' : won ? '¡Ganaste!' : `Ganó ${G.bot.name}`;
-  $('endTxt').textContent = why + '. Revisa la partida para ver tus mejores momentos y qué mejorar.';
+  $('endTxt').textContent = why + '. Revisa la partida con tu entrenador para ver tus mejores momentos y qué mejorar.';
   $('dEnd').classList.remove('hide');
-  $('playCtrls').classList.add('hide'); $('endCtrls').classList.remove('hide');
+  $('playCtrls').classList.add('hide'); $('endCtrls').classList.remove('hide'); $('bReview').classList.remove('hide');
   if (mode === 'bot') $('say').textContent = draw ? 'Tablas. Buena pelea.' : won ? G.bot.lose : G.bot.win;
   else { const t = draw ? 'Tablas. Vamos a revisar la partida juntos.' : won ? '¡Felicidades, ganaste! Revisemos qué hiciste bien.' : 'Esta vez no salió. Revisemos la partida para aprender.'; $('say').textContent = t; speak(t); }
 }
@@ -457,12 +520,10 @@ $('dReview').onclick = () => { $('dEnd').classList.add('hide'); reviewPlayed(); 
 $('bReview').onclick = () => reviewPlayed();
 
 async function reviewPlayed() {
-  if (!G) return;
-  const pgn = G.g.pgn();
-  const cache = G.evals;
-  $('say').textContent = 'Analizando la partida completa…'; $('who').textContent = P().name;
-  $('cAv').innerHTML = coachAv();
-  try { await analyzeAndOpen(pgn, { me: G.color, mode: G.mode || mode, bot: G.bot.id, cache, depth: 14, progress: (i, n) => { $('say').textContent = `Analizando posición ${i} de ${n}…`; } }); }
+  if (!G || !G.g) return;
+  const pgn = G.g.pgn(), cache = G.evals;
+  $('cAv').innerHTML = coachAv(); $('who').textContent = P().name; $('say').textContent = 'Analizando la partida completa…';
+  try { await analyzeAndOpen(pgn, { me: G.color, mode: G.kind, bot: G.bot.id, cache, depth: 14, times: G.times.slice(), progress: (i, n) => { $('say').textContent = `Analizando posición ${i} de ${n}…`; } }); }
   catch (e) { $('say').textContent = e.message || 'No pude analizar la partida.'; }
 }
 
@@ -482,36 +543,65 @@ function parsePgn(text) {
   try { g.loadPgn(text.trim()); } catch { throw new Error('No pude leer ese PGN. Revisa que esté completo.'); }
   const hist = g.history({ verbose: true });
   if (!hist.length) throw new Error('Esa partida no tiene jugadas.');
-  return { h: g.getHeaders(), hist, fens: [hist[0].before, ...hist.map(m => m.after)] };
+  let comments = []; try { comments = g.getComments(); } catch {}
+  return { h: g.getHeaders(), hist, fens: [hist[0].before, ...hist.map(m => m.after)], comments };
 }
-function buildReview(pgn, pos, me) {
-  const { h, hist, fens } = parsePgn(pgn);
+// Tiempo por jugada a partir de los relojes [%clk] del PGN (chess.com y Lichess los incluyen).
+function timesFromPgn(h, fens, comments) {
+  const clk = new Map();
+  for (const c of comments) { const m = /\[%clk\s+(\d+):(\d+):(\d+(?:\.\d+)?)\]/.exec(c.comment || ''); if (m) clk.set(c.fen, +m[1] * 3600 + +m[2] * 60 + +m[3]); }
+  if (!clk.size) return null;
+  const tc = /^(\d+)(?:\+(\d+(?:\.\d+)?))?/.exec(h.TimeControl || ''); const base = tc ? +tc[1] : null, inc = tc && tc[2] ? +tc[2] : 0;
+  const last = { w: base, b: base }; const out = [];
+  for (let i = 1; i < fens.length; i++) {
+    const c = i % 2 === 1 ? (fens[0].split(' ')[1] === 'w' ? 'w' : 'b') : (fens[0].split(' ')[1] === 'w' ? 'b' : 'w');
+    const now = clk.get(fens[i]);
+    if (now != null && last[c] != null) out.push(Math.max(0, last[c] - now + inc)); else out.push(null);
+    if (now != null) last[c] = now;
+  }
+  return out;
+}
+function buildReview(pgn, pos, me, times = null) {
+  const { h, hist, fens, comments } = parsePgn(pgn);
   let inBook = true, opening = '';
   const moves = hist.map((m, i) => {
     const bk = bookInfo(m.after); if (!bk) inBook = false; else if (bk.name) opening = bk.name;
     const prev = i > 0 ? Math.max(0, forC(pos[i - 1].s, hist[i - 1].color) - forC(pos[i].s, hist[i - 1].color)) : 0;
     return classify(m, i, pos[i], pos[i + 1], prev, inBook && !!bk);
   });
-  if (!me) {
-    const u = (S.user || '').toLowerCase().trim(), n = (S.name || '').toLowerCase().trim();
-    for (const c of ['White', 'Black']) { const v = (h[c] || '').toLowerCase(); if (v && (v === u || v === n)) me = c === 'White' ? 'w' : 'b'; }
-  }
-  return { pgn, h, fens, pos, moves, me, opening: openingEs(opening), stats: { w: summary(moves, 'w'), b: summary(moves, 'b') } };
+  if (!me) me = meFromHeaders(h);
+  return { pgn, h, fens, pos, moves, me, opening: openingEs(opening), times: times || timesFromPgn(h, fens, comments), stats: { w: summary(moves, 'w'), b: summary(moves, 'b') } };
 }
-async function analyzeAndOpen(pgn, { me = null, mode: md = 'analisis', bot = null, cache = null, depth = 14, progress }) {
+function meFromHeaders(h) {
+  const names = [S.user, S.name].map(x => (x || '').toLowerCase().trim()).filter(Boolean);
+  for (const c of ['White', 'Black']) { const v = (h[c] || '').toLowerCase().trim(); if (v && names.includes(v)) return c === 'White' ? 'w' : 'b'; }
+  return null;
+}
+// Pregunta quién eres cuando la partida no lo dice; recuerda tu usuario para las siguientes.
+function askWho(h) {
+  return new Promise(res => {
+    $('whoW').textContent = (h.White || 'Blancas') + ' (blancas)'; $('whoB').textContent = (h.Black || 'Negras') + ' (negras)';
+    $('dWho').classList.remove('hide');
+    const done = c => { $('dWho').classList.add('hide'); if (c && $('whoRemember').checked) { S.user = h[c === 'w' ? 'White' : 'Black'] || S.user; saveS(); } res(c); };
+    $('whoW').onclick = () => done('w'); $('whoB').onclick = () => done('b'); $('whoNone').onclick = () => done(null);
+  });
+}
+async function analyzeAndOpen(pgn, { me = null, mode: md = 'analisis', bot = null, cache = null, depth = 14, progress, times = null }) {
   await loadBook();
-  const { fens } = parsePgn(pgn);
-  const pos = await analyzePositions(fens, { depth, cache, progress });
-  const rv = buildReview(pgn, pos, me);
+  const parsed = parsePgn(pgn);
+  if (!me) me = meFromHeaders(parsed.h);
+  if (!me && md === 'analisis') me = await askWho(parsed.h);
+  const pos = await analyzePositions(parsed.fens, { depth, cache, progress });
+  const rv = buildReview(pgn, pos, me, times);
   const meC = rv.me || 'w';
   const rec = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts: Date.now(), w: rv.h.White || 'Blancas', b: rv.h.Black || 'Negras', r: rv.h.Result || '*', me: rv.me, acc: +rv.stats[meC].acc.toFixed(1), opening: rv.opening, mode: md, bot, pgn,
-    pos: JSON.stringify(pos.map(p => ({ s: p.s, s2: p.s2, pv: p.pv && p.pv.slice(0, 8), n: p.n }))) };
+    pos: JSON.stringify(pos.map(p => ({ s: p.s, s2: p.s2, pv: p.pv && p.pv.slice(0, 8), n: p.n }))), times: rv.times ? JSON.stringify(rv.times) : null };
   const same = games.find(g => g.pgn === pgn); if (same) rec.id = same.id;
   await saveGame(rec);
   openReview(rv, rec);
 }
 $('bGo').onclick = async () => {
-  const txt = $('pgn').value; $('msg').classList.add('hide');
+  const txt = $('pgn').value; $('msg').classList.add('hide'); unlockAudio();
   if (!txt.trim()) { $('msg').textContent = 'Pega primero el PGN de tu partida.'; $('msg').classList.remove('hide'); return; }
   $('bGo').disabled = $('bSample').disabled = true; $('progWrap').classList.remove('hide'); $('progTxt').textContent = 'Cargando el motor…';
   try { await analyzeAndOpen(txt, { depth: +$('depth').value, progress: (i, n) => { $('prog').style.width = (i / n * 100) + '%'; $('progTxt').textContent = `Analizando posición ${i} de ${n}`; } }); }
@@ -528,31 +618,31 @@ document.addEventListener('drop', async e => { e.preventDefault(); const f = e.d
 /* ================= Revisión ================= */
 function openReview(rv, rec) {
   leaveGame();
-  mode = 'review'; R = rv; R.rec = rec; cur = 0; lineView = null; chat = [];
+  mode = 'review'; R = rv; R.rec = rec; cur = 0; lineView = null; chat = []; explore = null; R.summarized = false;
   const botObj = rec && rec.bot ? BOTS.find(b => b.id === rec.bot) : null;
-  if (botObj && G) G.dead = true;
   R.bot = botObj;
-  board.flip = rv.me === 'b'; board.interactive = false;
-  ['bHint', 'bUndo'].forEach(id => $(id).classList.add('hide'));
-  ['bBest', 'bLine'].forEach(id => $(id).classList.remove('hide'));
-  $('playCtrls').classList.add('hide'); $('endCtrls').classList.toggle('hide', !botObj);
-  if (botObj) { G = { bot: botObj, color: rv.me || 'w', dead: true }; $('bReview').classList.add('hide'); } else $('bReview').classList.remove('hide');
-  $('evalbar').classList.remove('hide'); $('graph').classList.remove('hide'); $('sum').classList.remove('hide');
+  if (botObj) G = { bot: botObj, color: rv.me || 'w', dead: true, kind: rec.mode === 'coach' ? 'coach' : 'bot' };
+  board.flip = rv.me === 'b'; board.color = 'both'; board.interactive = true; board.premoveOk = false; board.premove = null;
+  ['bHint', 'bUndo', 'bBack'].forEach(id => $(id).classList.add('hide'));
+  ['bBest', 'bLine', 'bAuto'].forEach(id => $(id).classList.remove('hide'));
+  $('playCtrls').classList.add('hide'); $('endCtrls').classList.toggle('hide', !botObj); $('bReview').classList.add('hide');
+  $('evalbar').classList.toggle('hide', !S.showEval); $('graph').classList.toggle('hide', !S.showEval); $('sum').classList.remove('hide');
   $('cAv').innerHTML = coachAv();
   $('opening').textContent = rv.opening ? 'Apertura: ' + rv.opening : '';
   refreshCaps(); renderReviewMoves(); renderSummary(); show(0, false);
   go('partida');
   const me = rv.me || 'w', st = rv.stats[me];
-  const intro = `${rv.me ? 'Tu precisión' : 'La precisión de ' + (me === 'w' ? 'blancas' : 'negras')} fue ${st.acc.toFixed(1)}. ${st.cnt.brilliant ? `Tuviste ${st.cnt.brilliant} jugada${st.cnt.brilliant > 1 ? 's' : ''} brillante${st.cnt.brilliant > 1 ? 's' : ''}. ` : ''}${st.cnt.blunder ? `Ojo con ${st.cnt.blunder} garrafal${st.cnt.blunder > 1 ? 'es' : ''}. ` : ''}Recorre la partida con las flechas y te comento cada jugada.`;
+  const intro = `${rv.me ? 'Tu precisión' : 'La precisión de ' + (me === 'w' ? 'blancas' : 'negras')} fue de ${st.acc.toFixed(1)}. ${st.cnt.brilliant ? `Tuviste ${st.cnt.brilliant} jugada${st.cnt.brilliant > 1 ? 's' : ''} brillante${st.cnt.brilliant > 1 ? 's' : ''}. ` : ''}${st.cnt.blunder ? `Ojo con ${st.cnt.blunder} error${st.cnt.blunder > 1 ? 'es' : ''} garrafal${st.cnt.blunder > 1 ? 'es' : ''}. ` : ''}Pulsa «Repaso guiado» y te comento la partida jugada a jugada, o muévete con las flechas.`;
   $('say').textContent = intro; speak(intro);
 }
 function renderReviewMoves() {
   let o = '';
   R.moves.forEach((x, i) => {
-    if (x.c === 'w' || i === 0) o += `<span class="n">${Math.ceil((i + 1) / 2)}.</span>`;
+    if (x.c === 'w' || i === 0) o += `<span class="n">${moveNo(i)}.</span>`;
     if (i === 0 && x.c === 'b') o += '<span></span>';
-    const k = CLS[x.k], dot = !['excellent', 'good', 'best', 'forced'].includes(x.k);
-    o += `<button class="mv" data-i="${i + 1}">${dot ? `<span class="dot" style="background:${k.c}">${k.s}</span>` : ''}${esc(san(x.m.san))}</button>`;
+    const k = CLS[x.k], dot = S.showIcons && !['excellent', 'good', 'best', 'forced'].includes(x.k);
+    const tm = S.showTimes && R.times && R.times[i] != null ? `<small class="tm">${fmtTime(R.times[i])}</small>` : '';
+    o += `<button class="mv" data-i="${i + 1}">${dot ? `<span class="dot" style="background:${k.c}">${k.s}</span>` : ''}${esc(san(x.m.san))}${tm}</button>`;
   });
   $('moves').innerHTML = o;
 }
@@ -562,31 +652,41 @@ function reviewPlayers() {
   const av = c => bot && me && c !== me ? avatar(bot, 38) : me === c ? meAv() : `<svg class="av" width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="8" fill="#3c4048"/><use href="#${c}k"/></svg>`;
   setPlayers({ w: nm('w'), b: nm('b'), wAv: av('w'), bAv: av('b'), wInfo: 'Precisión ' + R.stats.w.acc.toFixed(1), bInfo: 'Precisión ' + R.stats.b.acc.toFixed(1) });
 }
-function show(i, withSound = true) {
+function headerFor(x) {
+  const k = CLS[x.k]; const whose = R.me ? (x.c === R.me ? 'Tu jugada' : 'Tu rival') : '';
+  return `<span class="cls"><span class="dot" style="background:${k.c}">${k.s}</span>${whose ? whose + ' · ' : ''}${moveNo(x.i)}${x.c === 'w' ? '.' : '…'} ${esc(san(x.m.san))} · ${k.n}</span>`;
+}
+function show(i, withSound = true, { silent = false, short = false } = {}) {
   if (mode !== 'review') return;
-  const prev = cur; lineView = null; cur = Math.max(0, Math.min(R.moves.length, i));
+  const prev = cur; lineView = null; explore = null; $('bBack').classList.add('hide');
+  cur = Math.max(0, Math.min(R.moves.length, i));
   const x = R.moves[cur - 1];
   const arrows = [];
   if (x && !['best', 'brilliant', 'great', 'forced', 'book'].includes(x.k) && x.best && x.loss >= 2) arrows.push({ from: x.best.slice(0, 2), to: x.best.slice(2, 4), c: 'var(--best)' });
-  board.set(R.fens[cur], { last: x && x.m, arrows, badge: x && CLS[x.k], animate: withSound && cur === prev + 1 && x ? x.m : null });
-  if (withSound && cur === prev + 1 && x) moveSound(x.m);
+  const step = withSound && cur === prev + 1 && x;
+  board.set(R.fens[cur], { last: x && x.m, arrows, badge: x && S.showIcons ? CLS[x.k] : null, animate: step ? x.m : null });
+  if (step) moveSound(x.m);
   setEval(R.pos[cur].s); reviewPlayers();
   document.querySelectorAll('#moves .mv').forEach(b => b.classList.toggle('on', +b.dataset.i === cur)); scrollMoves();
   $('ai').textContent = ''; chat = [];
   $('cAv').innerHTML = coachAv();
+  let t = '';
   if (x) {
-    const k = CLS[x.k];
-    $('who').innerHTML = `<span class="cls"><span class="dot" style="background:${k.c}">${k.s}</span>${Math.ceil((x.i + 1) / 2)}${x.c === 'w' ? '.' : '…'} ${esc(san(x.m.san))} · ${k.n}</span>`;
+    $('who').innerHTML = headerFor(x);
     const bk = bookInfo(x.m.after);
-    const t = coachText(x, R.pos, R.me, bk && bk.name ? openingEs(bk.name) : R.opening);
+    t = coachText(x, R.pos, R.me, bk && bk.name ? openingEs(bk.name) : R.opening, { short });
     $('say').textContent = t;
-    if (withSound && (S.voice === 'all' || (S.voice === 'key' && isKey(x.k)))) speak(t); else if (withSound) stopSpeak();
-  } else $('who').textContent = P().name;
+  } else { $('who').textContent = `${P().name} · ${P().tag}`; }
   $('bBest').disabled = !(x && x.why.bestSan); $('bLine').disabled = !(R.pos[cur].pv && R.pos[cur].pv.length);
   drawGraph();
+  if (!silent && withSound && x) {
+    if (S.voice === 'all' || (S.voice === 'key' && (isKey(x.k) || x.k === 'brilliant'))) speak(t); else stopSpeak();
+  }
+  if (!silent && cur === R.moves.length && S.postSummary && !R.summarized && !auto) { R.summarized = true; setTimeout(() => speakSummary(), 700); }
+  return t;
 }
 function drawGraph() {
-  const svg = $('graph'); if (!R) return; const W = svg.clientWidth || 500, H = 100, n = R.pos.length - 1 || 1;
+  const svg = $('graph'); if (!R || !S.showEval) return; const W = svg.clientWidth || 500, H = 100, n = R.pos.length - 1 || 1;
   const X = i => i / n * W, Y = p => H - p / 100 * H;
   const pts = R.pos.map((p, i) => `${X(i)},${Y(wW(p.s))}`).join(' ');
   let o = `<rect width="${W}" height="${H}" fill="#2b2d33"/><polygon points="0,${H} ${pts} ${W},${H}" fill="#f3f1ec"/><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#888" stroke-dasharray="3 3"/>`;
@@ -594,8 +694,55 @@ function drawGraph() {
   o += `<line x1="${X(cur)}" x2="${X(cur)}" y1="0" y2="${H}" stroke="var(--acc)" stroke-width="2"/>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = o;
 }
-$('graph').onclick = e => { if (!R) return; const r = $('graph').getBoundingClientRect(); show(Math.round((e.clientX - r.left) / r.width * (R.pos.length - 1)), false); };
+$('graph').onclick = e => { if (!R) return; stopAuto(); const r = $('graph').getBoundingClientRect(); show(Math.round((e.clientX - r.left) / r.width * (R.pos.length - 1)), false); };
 const graphRO = new ResizeObserver(() => mode === 'review' && drawGraph()); graphRO.observe($('graph'));
+
+/* ----- resumen hablado ----- */
+function summaryText() {
+  const me = R.me || 'w', st = R.stats[me], p = P(), mine = R.me != null;
+  const t = [];
+  const res = R.h.Result; const won = (res === '1-0' && me === 'w') || (res === '0-1' && me === 'b');
+  t.push(mine ? (res === '1/2-1/2' ? 'Partida terminada en tablas.' : won ? '¡Partida ganada!' : res && res !== '*' ? 'Esta partida se perdió, pero hay mucho que aprender.' : 'Fin del repaso.') : 'Fin del repaso.');
+  t.push(`${mine ? 'Tu precisión' : 'La precisión'} fue de ${st.acc.toFixed(0)}, un nivel de juego de unos ${estRating(st.acc)} puntos en esta partida.`);
+  const good = (st.cnt.brilliant || 0) + (st.cnt.great || 0);
+  if (good) t.push(`Tuviste ${good} jugada${good > 1 ? 's' : ''} de gran nivel.`);
+  const key = R.moves.filter(m => m.c === me && ['mistake', 'blunder', 'miss'].includes(m.k)).sort((a, b) => b.loss - a.loss)[0];
+  if (key) {
+    const why = R.pos[key.i].pv ? whyBest(key.m.before, R.pos[key.i].pv, me, R.pos[key.i].s) : '';
+    t.push(`El momento clave fue la jugada ${moveNo(key.i)}, ${san(key.m.san)}: lo mejor era ${san(key.why.bestSan || '')}${why ? ', ' + why : ''}.`);
+  } else t.push('No cometiste errores graves. ¡Muy limpia!');
+  const ph = Object.entries(st.pAcc || {}).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]);
+  if (ph.length > 1) t.push(`Tu mejor fase fue ${ph[0][0]} y la más floja, ${ph[ph.length - 1][0]}.`);
+  const tip = adviceFor(st)[0]; if (tip) t.push('Un consejo: ' + tip[0].toLowerCase() + tip.slice(1));
+  t.push(pick(p.end, R.moves.length));
+  return t.join(' ');
+}
+async function speakSummary() {
+  if (!R) return;
+  const txt = summaryText();
+  $('who').textContent = `${P().name} · resumen de la partida`; $('say').textContent = txt; $('ai').textContent = '';
+  await speak(txt, S.voice !== 'off');
+}
+
+/* ----- repaso guiado: el entrenador comenta cada jugada solo ----- */
+function stopAuto() { if (auto) { auto.stop = true; auto = null; $('bAuto').textContent = 'Repaso guiado'; $('bAuto').classList.remove('on'); } }
+$('bAuto').onclick = async () => {
+  if (auto) { stopAuto(); stopSpeak(); return; }
+  if (!R) return; unlockAudio();
+  const run = auto = { stop: false };
+  $('bAuto').textContent = 'Pausar repaso'; $('bAuto').classList.add('on');
+  if (cur >= R.moves.length) show(0, false, { silent: true });
+  while (!run.stop && cur < R.moves.length) {
+    const x = R.moves[cur];
+    const mineOrUnknown = !R.me || x.c === R.me;
+    const important = isKey(x.k) || x.k === 'brilliant' || x.k === 'great';
+    const t = show(cur + 1, true, { silent: true, short: !important });
+    const say = important || mineOrUnknown ? t : shortSay(x, P()) && `${san(x.m.san)}.`;
+    if (S.voice !== 'off' && (tts || synth) && say) { await speak(say, true); await sleep(important ? 500 : 250); }
+    else await sleep(important ? 3500 : 1300);
+  }
+  if (!run.stop) { stopAuto(); R.summarized = true; if (S.postSummary) await speakSummary(); }
+};
 
 function renderSummary() {
   if (!R) return;
@@ -604,7 +751,7 @@ function renderSummary() {
   const key = R.moves.filter(m => m.c === me && ['mistake', 'blunder', 'miss'].includes(m.k)).sort((a, b) => b.loss - a.loss).slice(0, 3);
   const good = R.moves.filter(m => m.c === me && ['brilliant', 'great'].includes(m.k)).slice(0, 4);
   const ph = Object.entries(mine.pAcc || {}).filter(([, v]) => v != null);
-  const jump = m => `<button class="mv-jump" data-i="${m.i + 1}">${Math.ceil((m.i + 1) / 2)}. ${esc(san(m.m.san))} · ${CLS[m.k].n}</button>`;
+  const jump = m => `<button class="mv-jump" data-i="${m.i + 1}">${moveNo(m.i)}. ${esc(san(m.m.san))} · ${CLS[m.k].n}</button>`;
   $('sum').innerHTML = `
     <h3 style="margin-bottom:12px">Resumen de la partida</h3>
     <div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:6px">
@@ -619,8 +766,9 @@ function renderSummary() {
     ${good.length ? `<h3 style="margin:18px 0 8px">Tus mejores momentos</h3><div class="acts">${good.map(jump).join('')}</div>` : ''}
     <h3 style="margin:18px 0 8px">Qué practicar</h3>
     <ul class="tips">${adviceFor(mine).map(t => `<li>${t}</li>`).join('')}</ul>
-    ${sample ? '<div class="acts"><button id="bSumAI" class="pri">Resumen del entrenador</button></div><div class="ai" id="sumAI"></div>' : ''}`;
-  document.querySelectorAll('.mv-jump').forEach(b => b.onclick = () => { show(+b.dataset.i, false); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    <div class="acts"><button id="bSumSpeak" class="pri">Escuchar resumen</button>${sample ? '<button id="bSumAI">Resumen con IA</button>' : ''}</div><div class="ai" id="sumAI"></div>`;
+  document.querySelectorAll('.mv-jump').forEach(b => b.onclick = () => { stopAuto(); show(+b.dataset.i, false); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('bSumSpeak').onclick = () => { stopAuto(); speakSummary(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   if (sample) $('bSumAI').onclick = summaryAI;
 }
 function adviceFor(st) {
@@ -636,88 +784,109 @@ function adviceFor(st) {
   return t;
 }
 
+/* ----- explorar tus propias ideas en la revisión ----- */
+async function exploreMove(mv) {
+  stopAuto();
+  if (mv.promotion === 'ask') { const c = new Chess(board.fen).turn(); return askPromo(c, p => exploreMove({ ...mv, promotion: p })); }
+  const base = explore ? explore.fens[explore.fens.length - 1] : R.fens[cur];
+  const g = new Chess(base); let m; try { m = g.move({ from: mv.from, to: mv.to, promotion: mv.promotion }); } catch { return; }
+  if (!explore) explore = { fens: [base], moves: [] };
+  explore.fens.push(m.after); explore.moves.push(m);
+  moveSound(m); board.set(m.after, { last: m, animate: mv.dragged ? null : m });
+  $('bBack').classList.remove('hide');
+  const line = explore.moves.map(x => san(x.san)).join(' ');
+  $('who').textContent = 'Tu idea: ' + line; $('say').textContent = 'Calculando…';
+  const myEx = explore;
+  const [b, a] = await Promise.all([evalPos(ana(), base, 12), evalPos(ana(), m.after, 12)]);
+  if (explore !== myEx) return;
+  setEval(a.s);
+  const x = classify(m, 0, b, a, 0, false);
+  const bestM = b.pv && pvSan(base, b.pv, 1)[0];
+  const t = x.isBest || x.k === 'best' ? `${san(m.san)} es lo que recomienda el motor. ¡Bien visto!` :
+    `${san(m.san)}: ${CLS[x.k].n.toLowerCase()}. El motor prefería ${bestM ? san(bestM.san) : '?'}${b.pv ? ', ' + whyBest(base, b.pv, m.color, b.s) : ''}. Evaluación: ${fmt(a.s)}.`;
+  $('say').textContent = t;
+}
+$('bBack').onclick = () => { explore = null; show(cur, false, { silent: true }); };
+
 // navegación
 $('moves').onclick = e => {
   const b = e.target.closest('.mv'); if (!b) return;
-  if (mode === 'review') show(+b.dataset.i, false);
+  if (mode === 'review') { stopAuto(); show(+b.dataset.i, false); }
   else if (G) { const n = G.g.history().length; G.view = +b.dataset.i === n ? null : +b.dataset.i; renderLive(); }
 };
 function nav(d) {
-  if (mode === 'review') { if (lineView) return stepLine(d); if (d === -99) return show(0, false); if (d === 99) return show(R.moves.length, false); return show(cur + d); }
+  if (mode === 'review') {
+    stopAuto();
+    if (explore) { if (d === -1 && explore.moves.length > 1) { explore.moves.pop(); explore.fens.pop(); const m = explore.moves[explore.moves.length - 1]; board.set(m.after, { last: m }); $('who').textContent = 'Tu idea: ' + explore.moves.map(x => san(x.san)).join(' '); return; } explore = null; }
+    if (lineView) return stepLine(d);
+    if (d === -99) return show(0, false); if (d === 99) return show(R.moves.length, false); return show(cur + d);
+  }
   if (!G) return; const n = G.g.history().length; let v = G.view == null ? n : G.view;
   v = d === -99 ? 0 : d === 99 ? n : Math.max(0, Math.min(n, v + d));
-  const was = G.view == null ? n : G.view;
-  G.view = v === n ? null : v; renderLive(d === 1 && v === was + 1 ? G.g.history({ verbose: true })[v - 1] : null);
-  if (d === 1 && v === was + 1) moveSound(G.g.history({ verbose: true })[v - 1]);
+  const was = G.view == null ? n : G.view; const fwd = d === 1 && v === was + 1;
+  G.view = v === n ? null : v; renderLive(fwd ? G.g.history({ verbose: true })[v - 1] : null);
+  if (fwd) moveSound(G.g.history({ verbose: true })[v - 1]);
 }
 $('bFirst').onclick = () => nav(-99); $('bPrev').onclick = () => nav(-1); $('bNext').onclick = () => nav(1); $('bLast').onclick = () => nav(99);
-$('bFlip').onclick = () => { board.flip = !board.flip; if (mode === 'review') { show(cur, false); } else if (G) renderLive(); };
+$('bFlip').onclick = () => { board.flip = !board.flip; if (mode === 'review') show(cur, false, { silent: true }); else if (G) renderLive(); };
 document.addEventListener('keydown', e => {
   if (view !== 'game' || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   if (e.key === 'ArrowRight') { e.preventDefault(); nav(1); }
   if (e.key === 'ArrowLeft') { e.preventDefault(); nav(-1); }
+  if (e.key === 'Escape' && G && G.premove) { G.premove = null; board.premove = null; board.draw(); }
 });
 $('bBest').onclick = () => {
+  stopAuto();
   const x = R && R.moves[cur - 1]; if (!x || !x.best) return;
   board.set(R.fens[cur - 1], { arrows: [{ from: x.best.slice(0, 2), to: x.best.slice(2, 4), c: 'var(--best)' }] });
   setEval(R.pos[cur - 1].s);
-  const t = `Desde la posición anterior, la mejor era ${san(x.why.bestSan)}. Línea del motor: ${x.why.bestLine.map(san).join(' ')}.`;
+  const why = whyBest(x.m.before, R.pos[cur - 1].pv, x.c, R.pos[cur - 1].s);
+  const t = `La mejor era ${san(x.why.bestSan)}${why ? ', ' + why : ''}. Línea del motor: ${x.why.bestLine.map(san).join(' ')}.`;
   $('say').textContent = t; speak(t, true);
 };
-$('bLine').onclick = () => { const p = R && R.pos[cur]; if (!p || !p.pv) return; lineView = { line: pvSan(R.fens[cur], p.pv, 10), k: 0 }; stepLine(1); };
+$('bLine').onclick = () => { stopAuto(); const p = R && R.pos[cur]; if (!p || !p.pv) return; lineView = { line: pvSan(R.fens[cur], p.pv, 10), k: 0 }; stepLine(1); };
 function stepLine(d) {
   lineView.k = Math.max(0, Math.min(lineView.line.length, lineView.k + d));
-  if (lineView.k === 0) return show(cur, false);
+  if (lineView.k === 0) return show(cur, false, { silent: true });
   const m = lineView.line[lineView.k - 1];
   board.set(m.after, { last: m, animate: d === 1 ? m : null }); if (d === 1) moveSound(m);
   $('say').textContent = `Línea del motor (${lineView.k}/${lineView.line.length}): ${lineView.line.map((x, j) => j === lineView.k - 1 ? '[' + san(x.san) + ']' : san(x.san)).join(' ')}. Usa ‹ › para moverte; « vuelve a la partida.`;
 }
 
-/* ================= Entrenador con IA (texto y voz) ================= */
+/* ================= Entrenador con IA (solo en la versión de Claude) ================= */
 function context() {
   const p = P();
   let c = `Eres ${p.name}, entrenador de ajedrez: ${p.desc}. Hablas en español, tuteas y explicas para un aficionado que quiere aprender. Tu respuesta se leerá en voz alta: frases naturales, sin listas, sin títulos, sin símbolos. Usa solo los datos del motor que te doy: no inventes jugadas ni variantes. Escribe las jugadas en notación ${S.nota === 'es' ? 'española (R, D, T, A, C)' : 'inglesa'}. Sé breve: 2 a 5 frases.\n\n`;
   if (mode === 'review') {
     const x = R.moves[cur - 1];
-    const list = R.moves.slice(0, cur).map((m, j) => (m.c === 'w' ? Math.ceil((j + 1) / 2) + '. ' : '') + m.m.san).join(' ');
+    const list = R.moves.slice(0, cur).map((m, j) => (m.c === 'w' ? moveNo(j) + '. ' : '') + m.m.san).join(' ');
     c += `Partida: ${R.h.White || 'Blancas'} vs ${R.h.Black || 'Negras'}. ${R.me ? 'El alumno juega con ' + (R.me === 'w' ? 'blancas' : 'negras') + '.' : ''}${R.opening ? ' Apertura: ' + R.opening + '.' : ''}\nJugadas: ${list || '(inicio)'}\nFEN: ${R.fens[cur]}\nEvaluación (desde blancas): ${fmt(R.pos[cur].s)}\n`;
-    if (x) c += `Última jugada: ${x.m.san}, clasificada "${CLS[x.k].n}" (pierde ${x.loss.toFixed(1)} puntos de probabilidad de ganar). Antes: ${fmt(R.pos[cur - 1].s)}. Mejor según el motor: ${x.why.bestSan || '?'} (línea: ${x.why.bestLine.join(' ')}). Mejor respuesta del rival tras la jugada: ${x.why.reply.join(' ') || '-'}.\n`;
-    else if (R.pos[cur].pv) c += `Línea del motor: ${pvSan(R.fens[cur], R.pos[cur].pv).map(m => m.san).join(' ')}\n`;
-  } else if (G) {
-    const hist = G.g.history({ verbose: true }); const lastI = hist.length - 1;
-    c += `Partida en curso: el alumno juega con ${G.color === 'w' ? 'blancas' : 'negras'} contra un bot de nivel ${G.bot.elo}. NO le digas directamente la mejor jugada a menos que la pida; dale ideas.\nJugadas: ${G.g.history().map((m, j) => (j % 2 === 0 ? j / 2 + 1 + '. ' : '') + m).join(' ') || '(inicio)'}\nFEN: ${G.g.fen()}\nLe toca a: ${G.g.turn() === 'w' ? 'blancas' : 'negras'}\n`;
-    const lc = [...Array(hist.length).keys()].reverse().map(i => G.cls[i]).find(Boolean);
-    if (lc) c += `Última jugada del alumno: ${lc.m.san}, clasificada "${CLS[lc.k].n}". Mejor era: ${lc.why.bestSan || '?'}. Respuesta del rival que amenaza: ${lc.why.reply.slice(0, 3).join(' ')}.\n`;
-    const e = G.evals.get(G.g.fen());
-    if (e && e._v) c += `Evaluación actual: ${fmt(e._v.s)}; línea del motor: ${pvSan(G.g.fen(), e._v.pv).map(m => m.san).join(' ')}\n`;
+    if (x) c += `Última jugada: ${x.m.san}, de ${R.me ? (x.c === R.me ? 'el alumno' : 'su rival') : (x.c === 'w' ? 'blancas' : 'negras')}, clasificada "${CLS[x.k].n}". Antes: ${fmt(R.pos[cur - 1].s)}. Mejor según el motor: ${x.why.bestSan || '?'} (línea: ${x.why.bestLine.join(' ')}). Mejor respuesta tras la jugada: ${x.why.reply.join(' ') || '-'}.\n`;
+  } else if (G && G.g) {
+    c += `Partida en curso: el alumno juega con ${G.color === 'w' ? 'blancas' : 'negras'} contra un bot de nivel ${G.bot.elo}. NO le digas directamente la mejor jugada a menos que la pida; dale ideas.\nJugadas: ${G.g.history().map((m, j) => (j % 2 === 0 ? j / 2 + 1 + '. ' : '') + m).join(' ') || '(inicio)'}\nFEN: ${G.g.fen()}\n`;
   }
   return c;
 }
 async function askAI(question) {
-  if (!sample) return;
-  const out = $('ai');
-  if (G && G.evals && mode !== 'review') { const p = G.evals.get(G.g.fen()); if (p) { try { const v = await p; p._v = v; } catch {} } }
+  if (!sample) return; const out = $('ai');
   const msgs = chat.length ? [...chat, { role: 'user', content: question }] : [{ role: 'user', content: context() + '\nPregunta del alumno: ' + question }];
   out.textContent = 'Pensando…';
   try {
     const r = await sample(msgs, { cache: false, onText: ({ text }) => { out.textContent = text; } });
     out.textContent = r.text; chat = [...msgs, { role: 'assistant', content: r.text }];
     if (S.voice !== 'off') speak(r.text, true);
-  } catch (e) {
-    out.textContent = e && e.code === 'rate_limited' ? 'Has hecho muchas preguntas seguidas. Espera un poco.' : e && e.code === 'not_granted' ? 'El entrenador por IA no está disponible aquí.' : 'No pude responder ahora.';
-  }
+  } catch (e) { out.textContent = e && e.code === 'rate_limited' ? 'Has hecho muchas preguntas seguidas. Espera un poco.' : 'No pude responder ahora.'; }
 }
 $('bMore').onclick = () => askAI(mode === 'review' ? (R.moves[cur - 1] ? 'Explícame esta jugada: qué idea tenía, por qué recibe esa clasificación y qué debo aprender.' : 'Explícame la idea principal de esta posición.') : '¿Qué debería pensar en esta posición? Dame ideas y planes, sin decirme la jugada exacta.');
 $('askF').onsubmit = e => { e.preventDefault(); const q = $('askI').value.trim(); if (!q) return; $('askI').value = ''; askAI(q); };
 async function summaryAI() {
   const me = R.me || 'w', st = R.stats[me], p = P();
-  const key = R.moves.filter(m => m.c === me && m.loss >= 10).map(m => `${Math.ceil((m.i + 1) / 2)}. ${m.m.san} (${CLS[m.k].n}, mejor: ${m.why.bestSan || '?'})`).join('; ');
-  const prompt = `Eres ${p.name}, entrenador de ajedrez: ${p.desc}. En español y tuteando, da al alumno un resumen hablado de su partida en 4 a 7 frases naturales (se leerá en voz alta, sin listas): qué hizo bien, sus errores clave y 2 consejos concretos. No inventes jugadas: usa solo estos datos.\nPartida: ${R.h.White || 'Blancas'} vs ${R.h.Black || 'Negras'}, resultado ${R.h.Result || '?'}. Apertura: ${R.opening || 'desconocida'}. El alumno juega con ${me === 'w' ? 'blancas' : 'negras'}.\nPrecisión: ${st.acc.toFixed(1)}. Por fases: ${Object.entries(st.pAcc).filter(([, v]) => v != null).map(([k, v]) => k + ' ' + v.toFixed(0)).join(', ')}.\nConteo: ${ORDER.filter(k => st.cnt[k]).map(k => CLS[k].n + ' ' + st.cnt[k]).join(', ')}.\nErrores clave: ${key || 'ninguno grave'}.\nJugadas: ${R.moves.map((m, j) => (m.c === 'w' ? Math.ceil((j + 1) / 2) + '. ' : '') + m.m.san).join(' ')}`;
+  const key = R.moves.filter(m => m.c === me && m.loss >= 10).map(m => `${moveNo(m.i)}. ${m.m.san} (${CLS[m.k].n}, mejor: ${m.why.bestSan || '?'})`).join('; ');
+  const prompt = `Eres ${p.name}, entrenador de ajedrez: ${p.desc}. En español y tuteando, da al alumno un resumen hablado de su partida en 4 a 7 frases naturales (se leerá en voz alta, sin listas): qué hizo bien, sus errores clave y 2 consejos concretos. No inventes jugadas.\nPartida: ${R.h.White || 'Blancas'} vs ${R.h.Black || 'Negras'}, resultado ${R.h.Result || '?'}. Apertura: ${R.opening || 'desconocida'}. El alumno juega con ${me === 'w' ? 'blancas' : 'negras'}.\nPrecisión: ${st.acc.toFixed(1)}.\nConteo: ${ORDER.filter(k => st.cnt[k]).map(k => CLS[k].n + ' ' + st.cnt[k]).join(', ')}.\nErrores clave: ${key || 'ninguno grave'}.\nJugadas: ${R.moves.map((m, j) => (m.c === 'w' ? moveNo(j) + '. ' : '') + m.m.san).join(' ')}`;
   const out = $('sumAI'); out.textContent = 'Pensando…';
   try { const r = await sample(prompt, { onText: ({ text }) => { out.textContent = text; } }); out.textContent = r.text; speak(r.text, true); }
-  catch (e) { out.textContent = e && e.code === 'rate_limited' ? 'Espera un poco y vuelve a intentarlo.' : 'No pude generar el resumen ahora.'; }
+  catch (e) { out.textContent = 'No pude generar el resumen ahora.'; }
 }
-// micrófono: hablarle al entrenador
 let listening = false, dictWired = false;
 $('bMic').onclick = () => {
   if (!dict) return;
@@ -725,14 +894,10 @@ $('bMic').onclick = () => {
     dictWired = true;
     dict.onPartial(({ text }) => { $('askI').value = text; });
     dict.onFinal(({ text }) => { $('askI').value = text; });
-    dict.onState(({ state }) => {
-      listening = state === 'listening'; $('bMic').classList.toggle('on', listening); $('bMic').textContent = listening ? 'Escuchando…' : 'Hablar';
-      if (!listening && $('askI').value.trim()) $('askF').requestSubmit();
-    });
+    dict.onState(({ state }) => { listening = state === 'listening'; $('bMic').classList.toggle('on', listening); $('bMic').textContent = listening ? 'Escuchando…' : 'Hablar'; if (!listening && $('askI').value.trim()) $('askF').requestSubmit(); });
   }
   if (listening) { dict.stop().catch(() => {}); return; }
-  stopSpeak();
-  $('askI').value = '';
+  stopSpeak(); $('askI').value = '';
   dict.start().catch(e => { if (e && e.code === 'not_granted') { dict = null; refreshCaps(); toast('El micrófono no está permitido. Puedes escribir tu pregunta.'); } });
 };
 
@@ -742,7 +907,7 @@ $('histSeg').onclick = e => { const b = e.target.closest('button'); if (!b) retu
 function resultFor(g) { if (!g.me || !g.r || g.r === '*') return null; if (g.r === '1/2-1/2') return 'T'; return (g.r === '1-0') === (g.me === 'w') ? 'G' : 'P'; }
 function renderHist() {
   const list = [...games].sort(histSort === 'best' ? (a, b) => (b.acc || 0) - (a.acc || 0) : (a, b) => (b.ts || 0) - (a.ts || 0));
-  $('histNote').textContent = games.length ? `${games.length} partida${games.length > 1 ? 's' : ''} analizada${games.length > 1 ? 's' : ''}${games.length > 1 ? ', guardadas' : ', guardada'}${db ? ' en tu cuenta.' : ' en este navegador.'}` : '';
+  $('histNote').textContent = games.length ? `${games.length} partida${games.length > 1 ? 's' : ''} analizada${games.length > 1 ? 's' : ''}${games.length > 1 ? ', guardadas' : ', guardada'}${db ? ' en tu cuenta.' : ' en este dispositivo.'}` : '';
   if (!list.length) { $('hist').innerHTML = '<div class="card">Aún no has analizado partidas. Juega contra un bot o pega una partida en <b>Analizar partida</b>.</div>'; return; }
   const MODE = { analisis: 'Analizada', bot: 'Contra bot', coach: 'Con entrenador' };
   $('hist').innerHTML = list.map((g, i) => {
@@ -761,8 +926,11 @@ $('hist').onclick = async e => {
   if (d) { if (delArm === d.dataset.del) { delArm = null; await deleteGame(d.dataset.del); } else { delArm = d.dataset.del; setTimeout(() => { delArm = null; if (view === 'historial') renderHist(); }, 3000); } renderHist(); return; }
   if (!o) return;
   const g = games.find(x => x.id === o.dataset.open); if (!g) return;
-  try { await loadBook(); const pos = typeof g.pos === 'string' ? JSON.parse(g.pos) : g.pos; openReview(buildReview(g.pgn, pos, g.me), g); }
-  catch { toast('No pude abrir esa partida.'); }
+  try {
+    await loadBook(); const pos = typeof g.pos === 'string' ? JSON.parse(g.pos) : g.pos;
+    let me = g.me; if (!me) { me = meFromHeaders(parsePgn(g.pgn).h); if (me) { g.me = me; saveGame(g); } }
+    openReview(buildReview(g.pgn, pos, me, g.times ? JSON.parse(g.times) : null), g);
+  } catch { toast('No pude abrir esa partida.'); }
 };
 
 /* ================= Estadísticas ================= */
@@ -787,16 +955,28 @@ function renderStats() {
 }
 
 /* ================= Ajustes ================= */
-$('sPersona').innerHTML = Object.entries(PERSONAS).map(([k, p]) => `<option value="${k}">${p.name}: ${p.desc.split(',')[0]}</option>`).join('');
+$('sPersona').innerHTML = Object.entries(PERSONAS).map(([k, p]) => `<option value="${k}">${p.name} · ${p.tag}</option>`).join('');
+function fillVoices() {
+  const vs = esVoices(); const box = $('sVoiceRow');
+  box.classList.toggle('hide', !!tts || !vs.length);
+  $('sVoiceName').innerHTML = `<option value="">Automática (la más natural)</option>` + vs.map(v => `<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
+  $('sVoiceName').value = vs.some(v => v.name === S.voiceName) ? S.voiceName : '';
+}
+if (synth) try { synth.addEventListener('voiceschanged', () => { if (!$('dSet').classList.contains('hide')) fillVoices(); }); } catch {}
+const TOGGLES = [['tEval', 'showEval'], ['tSum', 'postSummary'], ['tTimes', 'showTimes'], ['tIcons', 'showIcons']];
 $('hSet').onclick = () => {
   $('sName').value = S.name; $('sUser').value = S.user; $('sPersona').value = S.persona; $('sVoice').value = S.voice; $('sTheme').value = S.theme; $('sNota').value = S.nota; $('sSound').value = S.sound ? '1' : '0';
-  $('dSet').classList.remove('hide');
+  TOGGLES.forEach(([id, k]) => { $(id).checked = !!S[k]; });
+  fillVoices(); $('dSet').classList.remove('hide');
 };
+$('bVoiceTest').onclick = () => { const prev = S.voiceName, pp = S.persona; S.voiceName = $('sVoiceName').value; S.persona = $('sPersona').value; speak(`Hola, soy ${P().name}. Caballo a f3, buena jugada de desarrollo.`, true).finally(() => { S.voiceName = prev; S.persona = pp; }); };
+$('bSoundTest').onclick = () => { const was = sound.on; sound.on = true; ['move', 'capture', 'castle', 'check'].forEach((k, i) => setTimeout(() => play(k), i * 450)); setTimeout(() => sound.on = was, 2000); };
 $('bSetOk').onclick = () => {
-  Object.assign(S, { name: $('sName').value.trim(), user: $('sUser').value.trim(), persona: $('sPersona').value, voice: $('sVoice').value, theme: $('sTheme').value, nota: $('sNota').value, sound: $('sSound').value === '1' });
+  Object.assign(S, { user: $('sUser').value.trim(), name: $('sName').value.trim(), persona: $('sPersona').value, voice: $('sVoice').value, voiceName: $('sVoiceName').value, theme: $('sTheme').value, nota: $('sNota').value, sound: $('sSound').value === '1' });
+  TOGGLES.forEach(([id, k]) => { S[k] = $(id).checked; });
   saveS(); applyTheme(); $('dSet').classList.add('hide');
   homeBoard.draw();
-  if (mode === 'review' && view === 'game') { renderReviewMoves(); show(cur, false); renderSummary(); } else if (G && view === 'game') renderLive();
+  if (mode === 'review' && view === 'game') { R.me = R.me || meFromHeaders(R.h); $('evalbar').classList.toggle('hide', !S.showEval); $('graph').classList.toggle('hide', !S.showEval); renderReviewMoves(); show(cur, false, { silent: true }); renderSummary(); } else if (G && G.g && view === 'game') renderLive();
 };
 
 route();
