@@ -552,6 +552,11 @@ async function analyzePositions(fens, { depth, cache, progress }) {
   }
   return pos;
 }
+function splitPgns(text) {
+  const t = text.replace(/\r/g, '').trim();
+  const parts = t.split(/(?=\[Event\s+")/).map(x => x.trim()).filter(x => /\d\.\s*\S/.test(x));
+  return parts.length ? parts : [t];
+}
 function parsePgn(text) {
   const g = new Chess();
   try { g.loadPgn(text.trim()); } catch { throw new Error('No pude leer ese PGN. Revisa que esté completo.'); }
@@ -601,7 +606,7 @@ function askWho(h) {
     $('whoW').onclick = () => done('w'); $('whoB').onclick = () => done('b'); $('whoNone').onclick = () => done(null);
   });
 }
-async function analyzeAndOpen(pgn, { me = null, mode: md = 'analisis', bot = null, cache = null, depth = 14, progress, times = null }) {
+async function analyzeAndOpen(pgn, { me = null, mode: md = 'analisis', bot = null, cache = null, depth = 14, progress, times = null, open = true }) {
   await loadBook();
   const parsed = parsePgn(pgn);
   if (!me) me = meFromHeaders(parsed.h);
@@ -613,13 +618,28 @@ async function analyzeAndOpen(pgn, { me = null, mode: md = 'analisis', bot = nul
     pos: JSON.stringify(pos.map(p => ({ s: p.s, s2: p.s2, pv: p.pv && p.pv.slice(0, 8), n: p.n }))), times: rv.times ? JSON.stringify(rv.times) : null };
   const same = games.find(g => g.pgn === pgn); if (same) rec.id = same.id;
   await saveGame(rec);
-  openReview(rv, rec);
+  if (open) openReview(rv, rec);
+  return rec;
 }
 $('bGo').onclick = async () => {
   const txt = $('pgn').value; $('msg').classList.add('hide'); unlockAudio();
   if (!txt.trim()) { $('msg').textContent = 'Pega primero el PGN de tu partida.'; $('msg').classList.remove('hide'); return; }
   $('bGo').disabled = $('bSample').disabled = true; $('progWrap').classList.remove('hide'); $('progTxt').textContent = 'Cargando el motor…';
-  try { await analyzeAndOpen(txt, { depth: +$('depth').value, progress: (i, n) => { $('prog').style.width = (i / n * 100) + '%'; $('progTxt').textContent = `Analizando posición ${i} de ${n}`; } }); }
+  // Varias partidas pegadas juntas: se analizan una tras otra y se guardan en el historial
+  const parts = splitPgns(txt);
+  try {
+    if (parts.length > 1) {
+      let ok = 0, fail = 0;
+      for (let k = 0; k < parts.length; k++) {
+        try {
+          await analyzeAndOpen(parts[k], { depth: +$('depth').value, open: false, progress: (i, n) => { $('prog').style.width = ((k + i / n) / parts.length * 100) + '%'; $('progTxt').textContent = `Partida ${k + 1} de ${parts.length} · posición ${i} de ${n}`; } });
+          ok++;
+        } catch { fail++; }
+      }
+      toast(`${ok} partida${ok !== 1 ? 's' : ''} analizada${ok !== 1 ? 's' : ''} y guardada${ok !== 1 ? 's' : ''}${fail ? ` · ${fail} no se pudo leer` : ''}.`, 4000);
+      $('pgn').value = ''; go('historial');
+    } else await analyzeAndOpen(txt, { depth: +$('depth').value, progress: (i, n) => { $('prog').style.width = (i / n * 100) + '%'; $('progTxt').textContent = `Analizando posición ${i} de ${n}`; } });
+  }
   catch (e) { $('msg').textContent = e.message || 'Algo falló al analizar.'; $('msg').classList.remove('hide'); }
   finally { $('bGo').disabled = $('bSample').disabled = false; $('progWrap').classList.add('hide'); $('prog').style.width = '0'; }
 };
