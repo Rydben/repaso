@@ -193,18 +193,19 @@ async function loadGames() {
     try { localStorage.removeItem('rp_hist'); } catch {}
   }
   games = list.map(g => Object.isFrozen(g) ? { ...g } : g);
-  ls.set('rp2_games', games.slice(0, 60));
+  persist();
   if (view === 'historial') renderHist();
   if (view === 'estadisticas') renderStats();
 }
+function persist() { if (!games.length) { ls.set('rp2_games', []); return 0; } for (let k = games.length; k > 0; k = k > 60 ? Math.floor(k * 0.8) : k - 5) if (ls.set('rp2_games', games.slice(0, k))) return k; return 0; }
 async function saveGame(rec) {
   if (rec._i) { const { _i, ...r } = rec; rec = r; }
   games = [rec, ...games.filter(g => g.id !== rec.id)];
-  for (let k = Math.min(games.length, 60); k > 0; k -= 5) if (ls.set('rp2_games', games.slice(0, k))) break;
+  if (!saveGame.bulk) persist();
   if (db) { try { await db.doc(col() + '/' + rec.id).set(rec); } catch { toast('No pude guardarla en tu cuenta; queda en este navegador.'); } }
 }
 async function deleteGame(id) {
-  games = games.filter(g => g.id !== id); ls.set('rp2_games', games.slice(0, 60));
+  games = games.filter(g => g.id !== id); persist();
   if (db) { try { await db.doc(col() + '/' + id).delete(); } catch {} }
 }
 function hash(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
@@ -1139,6 +1140,48 @@ function renderHist0() {
       <span class="hb"><button class="fav ${g.fav ? 'on' : ''}" data-fav="${esc(g.id)}" aria-label="Favorita">${g.fav ? '♥' : '♡'}</button><button class="del" data-del="${esc(g.id)}" aria-label="Borrar">${delArm === g.id ? '¿Borrar?' : '🗑'}</button></span>
     </div>`;
   } catch (e) { console.error('hist row', e); return ''; } }).join('');
+}
+/* ---- Copia de seguridad: exportar / importar ---- */
+const exportData = () => JSON.stringify({ app: 'repaso', v: 1, at: Date.now(), games: games.map(g => { const { _i, ...r } = g; return r; }) });
+const expName = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `repaso-historial-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.json`; };
+$('bExport').onclick = () => {
+  if (!games.length) { toast('Aún no hay partidas que exportar.'); return; }
+  const file = (() => { try { return new File([exportData()], expName(), { type: 'application/json' }); } catch { return null; } })();
+  const canShare = !window.claude && file && navigator.canShare && navigator.canShare({ files: [file] });
+  $('expShare').classList.toggle('hide', !canShare);
+  $('expSave').classList.toggle('hide', !!window.claude);
+  $('expTxt').textContent = `${games.length} partida${games.length > 1 ? 's' : ''} con su análisis. ` + (window.claude
+    ? 'Copia el texto y pégalo en «Importar» (en Historial) en tu otro dispositivo (por ejemplo, mándatelo por WhatsApp o correo). En esta versión de Claude tus partidas ya se guardan en tu cuenta.'
+    : canShare ? 'Pulsa «Compartir archivo» y mándalo a tu otro dispositivo por WhatsApp, correo o AirDrop. Allí ábrelo con «Importar» (en Historial).'
+    : 'Guarda el archivo y pásalo a tu otro dispositivo (correo, WhatsApp, USB…). Allí ábrelo con «Importar» (en Historial).');
+  $('dExp').classList.remove('hide');
+  $('expShare').onclick = async () => { try { await navigator.share({ files: [file], title: 'Historial de Repaso' }); $('dExp').classList.add('hide'); } catch (e) { if (e && e.name !== 'AbortError') toast('No se pudo compartir; usa «Copiar texto».'); } };
+  $('expSave').onclick = () => { try { const u = URL.createObjectURL(file); const a = document.createElement('a'); a.href = u; a.download = expName(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('Archivo guardado en Descargas.'); } catch { toast('No se pudo guardar; usa «Copiar texto».'); } };
+  $('expCopy').onclick = async () => { try { await navigator.clipboard.writeText(exportData()); toast('Copiado. Pégalo en «Importar» (en Historial) en tu otro dispositivo.', 4000); } catch { toast('No se pudo copiar.'); } };
+};
+$('expClose').onclick = () => $('dExp').classList.add('hide');
+$('bImport').onclick = () => { $('impTxt').value = ''; $('impFile').value = ''; $('dImp').classList.remove('hide'); };
+$('impClose').onclick = () => $('dImp').classList.add('hide');
+$('impFile').onchange = async () => { const f = $('impFile').files[0]; if (!f) return; try { $('impTxt').value = await f.text(); importNow(); } catch { toast('No pude leer ese archivo.'); } };
+$('impGo').onclick = () => importNow();
+async function importNow() {
+  const txt = $('impTxt').value.trim(); if (!txt) { toast('Elige un archivo o pega el texto.'); return; }
+  let data; try { data = JSON.parse(txt); } catch { toast('Ese texto no es un historial exportado de Repaso.', 3500); return; }
+  const list = Array.isArray(data) ? data : data && Array.isArray(data.games) ? data.games : null;
+  if (!list) { toast('Ese texto no es un historial exportado de Repaso.', 3500); return; }
+  const have = new Set(games.map(g => g.id)); let added = 0;
+  const ok = list.filter(g => g && typeof g === 'object' && typeof g.id === 'string' && typeof g.pgn === 'string' && g.pos && !have.has(g.id))
+    .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  $('impGo').disabled = true; saveGame.bulk = true;
+  for (const g of ok) { const rec = { ...g }; delete rec._i; if (typeof rec.pos !== 'string') rec.pos = JSON.stringify(rec.pos); if (rec.times && typeof rec.times !== 'string') rec.times = JSON.stringify(rec.times); await saveGame(rec); added++; }
+  $('impGo').disabled = false;
+  saveGame.bulk = false; games.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const kept = persist();
+  $('dImp').classList.add('hide');
+  const dup = list.length - added;
+  toast(added ? `${added} partida${added > 1 ? 's' : ''} importada${added > 1 ? 's' : ''}${dup ? ` (${dup} ya las tenías)` : ''}.` : 'No había partidas nuevas: ya las tenías todas.', 4000);
+  if (!db && kept < games.length) setTimeout(() => toast(`Este dispositivo solo tiene espacio para ${kept} partidas; las más antiguas no se guardarán.`, 5000), 4200);
+  renderHist();
 }
 $('hist').onclick = async e => {
   const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');

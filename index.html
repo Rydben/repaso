@@ -150,6 +150,8 @@ textarea{width:100%;min-height:170px;resize:vertical;font:14px/1.4 ui-monospace,
 .err{color:#ff8a7a;font-weight:600}
 .dlg{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:20}
 .dlg>.card{max-width:460px;width:100%;background:var(--side);padding:20px}
+.bk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:0 0 12px}.bk span{display:flex;gap:8px;flex-wrap:wrap}.bk button{min-height:40px}
+.file{display:block;cursor:pointer}.file input{position:absolute;opacity:0;width:1px;height:1px}.file span{display:block;text-align:center;padding:12px;border:1px dashed var(--line);border-radius:10px}.file input:focus-visible+span{outline:2px solid var(--acc)}
 .promo{display:flex;gap:8px;justify-content:center}
 .promo button{width:72px;height:72px;padding:4px;background:var(--lt)}
 .promo svg{width:100%;height:100%}
@@ -304,7 +306,7 @@ footer{font-size:13px;color:var(--mute);text-align:center;padding:20px}
     <div class="seg" id="histSeg" style="flex:0 1 380px"><button data-s="date" class="on">Por fecha</button><button data-s="best">De mejor a peor</button></div>
   </div>
   <div class="tabs" id="histTabs"><button data-f="all" class="on">Todas</button><button data-f="fav">Favoritas</button><button data-f="analisis">Analizadas</button><button data-f="bot">Bots</button><button data-f="coach">Entrenador</button></div>
-  <p id="histNote" style="color:var(--mute);margin-top:0"></p>
+  <div class="bk"><p id="histNote" style="color:var(--mute);margin:0"></p><span><button class="ghost" id="bExport">⬆ Exportar</button><button class="ghost" id="bImport">⬇ Importar</button></span></div>
   <div class="hist" id="hist"></div>
 </section>
 
@@ -332,6 +334,8 @@ footer{font-size:13px;color:var(--mute);text-align:center;padding:20px}
 <div class="dlg hide" id="dWho"><div class="card" style="text-align:center"><h3 style="margin-bottom:8px">¿Quién eres tú en esta partida?</h3><p style="color:var(--mute);margin:0 0 14px">Así te pongo siempre abajo y el entrenador comenta tus jugadas y las de tu rival por separado.</p><div class="row" style="justify-content:center"><button class="pri" id="whoW"></button><button class="pri" id="whoB"></button></div><label style="display:block;margin:12px 0"><input type="checkbox" id="whoRemember" checked> Recordar mi usuario</label><button id="whoNone">Ninguno de los dos</button></div></div>
 <div class="dlg hide" id="dPromo"><div class="card"><h3 style="margin-bottom:12px;text-align:center">Coronar</h3><div class="promo" id="promo"></div></div></div>
 <div class="dlg hide" id="dEnd"><div class="card" style="text-align:center"><h2 id="endTitle" style="font-size:34px"></h2><p id="endTxt" style="color:var(--mute)"></p><div class="row"><button class="pri" id="dReview">Revisar partida</button><button id="dClose">Ver tablero</button></div></div></div>
+<div class="dlg hide" id="dExp"><div class="card"><h3 style="margin-bottom:8px">Exportar historial</h3><p id="expTxt" style="color:var(--mute);margin:0 0 12px"></p><div class="row" style="flex-wrap:wrap;gap:8px"><button class="pri" id="expShare">Compartir archivo</button><button id="expSave">Guardar archivo</button><button id="expCopy">Copiar texto</button><button class="ghost" id="expClose">Cerrar</button></div></div></div>
+<div class="dlg hide" id="dImp"><div class="card"><h3 style="margin-bottom:8px">Importar historial</h3><p style="color:var(--mute);margin:0 0 12px">Elige el archivo que exportaste en tu otro dispositivo, o pega aquí su texto. Las partidas que ya tengas no se duplican.</p><label class="file"><input type="file" id="impFile" accept=".json,.txt,application/json,text/plain"><span>📂 Elegir archivo</span></label><textarea id="impTxt" placeholder="…o pega aquí el texto exportado" style="min-height:110px;margin-top:10px"></textarea><div class="row" style="margin-top:12px;gap:8px"><button class="pri" id="impGo">Importar</button><button class="ghost" id="impClose">Cancelar</button></div></div></div>
 <div class="toast hide" id="toast"></div>
 
 <footer>Motor: Stockfish 18 (GPLv3) vía stockfish.js · Piezas: Cburnett, CC BY-SA 3.0 · Aperturas: lichess chess-openings (CC0) · Reglas: chess.js. App independiente, sin relación con chess.com ni Lichess.</footer>
