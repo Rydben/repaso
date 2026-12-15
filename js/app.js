@@ -62,6 +62,9 @@ function applyTheme() { const t = THEMES[S.theme] || THEMES.pizarra; document.do
 applyTheme();
 const san = s => S.nota === 'es' ? s.replace(/[KQRBN]/g, c => ({ K: 'R', Q: 'D', R: 'T', B: 'A', N: 'C' }[c])) : s;
 const P = () => PERSONAS[S.persona];
+// convierte las jugadas dentro de un texto (Nf6 → Cf6) si usas notación española
+const sanText = t => S.nota === 'es' ? t.replace(/\b([KQRBN])(?=[a-h1-8x])/g, c => ({ K: 'R', Q: 'D', R: 'T', B: 'A', N: 'C' }[c])) : t;
+const whyES = (...a) => sanText(whyBest(...a));
 const pick = (arr, s) => arr[Math.abs(s) % arr.length];
 const PN = { p: 'el peón', n: 'el caballo', b: 'el alfil', r: 'la torre', q: 'la dama', k: 'el rey' };
 const moveNo = i => Math.ceil((i + 1) / 2);
@@ -293,7 +296,7 @@ function coachText(x, pos, me, opening, { short = false } = {}) {
   const mine = me ? me === x.c : null;
   const t = [];
   const before = pos ? pos[x.i] : null, after = pos ? pos[x.i + 1] : null;
-  const why = before && before.pv && !x.isBest ? whyBest(x.m.before, before.pv, x.c, before.s) : '';
+  const why = before && before.pv && !x.isBest ? whyES(x.m.before, before.pv, x.c, before.s) : '';
   if (mine === false) {
     // jugada del rival: comentario en tercera persona y cómo aprovecharla
     if (k === 'book') t.push(`Tu rival sigue la teoría${opening ? ': ' + opening : ''}.`);
@@ -303,7 +306,7 @@ function coachText(x, pos, me, opening, { short = false } = {}) {
       t.push(`${pick(p.oppBad, s)} ${S2} es ${CLS[k].n.toLowerCase() === 'garrafal' ? 'un error garrafal' : CLS[k].n.toLowerCase() === 'error' ? 'un error' : 'una ' + CLS[k].n.toLowerCase()}.`);
       if (after && after.pv && after.pv[0]) {
         const r = pvSan(x.m.after, after.pv, 1)[0];
-        if (r) t.push(`Ahora puedes aprovechar con ${san(r.san)}, ${whyBest(x.m.after, after.pv, me, after.s)}.`);
+        if (r) t.push(`Ahora puedes aprovechar con ${san(r.san)}, ${whyES(x.m.after, after.pv, me, after.s)}.`);
       }
     }
     return t.join(' ');
@@ -483,7 +486,7 @@ $('bHint').onclick = async () => {
   G.hints++;
   const u = e.pv[0], m = pvSan(G.g.fen(), [u])[0];
   board.set(board.fen, { last: board.last, arrows: [{ from: u.slice(0, 2), to: u.slice(2, 4), c: BLUE }] });
-  const t = `Mira esta idea: ${san(m.san)}, ${whyBest(G.g.fen(), e.pv, G.color, e.s)}.`;
+  const t = `Mira esta idea: ${san(m.san)}, ${whyES(G.g.fen(), e.pv, G.color, e.s)}.`;
   $('say').textContent = t; speak(t, true);
 };
 $('bUndo').onclick = () => {
@@ -638,7 +641,7 @@ function openReview(rv, rec) {
   refreshCaps(); renderReviewMoves(); renderSummary(); show(0, false);
   go('partida');
   const me = rv.me || 'w', st = rv.stats[me];
-  const intro = `${rv.me ? 'Tu precisión' : 'La precisión de ' + (me === 'w' ? 'blancas' : 'negras')} fue de ${st.acc.toFixed(1)}. ${st.cnt.brilliant ? `Tuviste ${st.cnt.brilliant} jugada${st.cnt.brilliant > 1 ? 's' : ''} brillante${st.cnt.brilliant > 1 ? 's' : ''}. ` : ''}${st.cnt.blunder ? `Ojo con ${st.cnt.blunder} error${st.cnt.blunder > 1 ? 'es' : ''} garrafal${st.cnt.blunder > 1 ? 'es' : ''}. ` : ''}Pulsa «Repaso guiado» y te comento la partida jugada a jugada, o muévete con las flechas.`;
+  const intro = headline() + ` Pulsa «Iniciar repaso» y te comento la partida jugada a jugada.`;
   $('say').textContent = intro; speak(intro);
 }
 function renderReviewMoves() {
@@ -716,7 +719,7 @@ function summaryText() {
   if (good) t.push(`Tuviste ${good} jugada${good > 1 ? 's' : ''} de gran nivel.`);
   const key = R.moves.filter(m => m.c === me && ['mistake', 'blunder', 'miss'].includes(m.k)).sort((a, b) => b.loss - a.loss)[0];
   if (key) {
-    const why = R.pos[key.i].pv ? whyBest(key.m.before, R.pos[key.i].pv, me, R.pos[key.i].s) : '';
+    const why = R.pos[key.i].pv ? whyES(key.m.before, R.pos[key.i].pv, me, R.pos[key.i].s) : '';
     t.push(`El momento clave fue la jugada ${moveNo(key.i)}, ${san(key.m.san)}: lo mejor era ${san(key.why.bestSan || '')}${why ? ', ' + why : ''}.`);
   } else t.push('No cometiste errores graves. ¡Muy limpia!');
   const ph = Object.entries(st.pAcc || {}).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]);
@@ -733,7 +736,7 @@ async function speakSummary() {
 }
 
 /* ----- repaso guiado: el entrenador comenta cada jugada solo ----- */
-function stopAuto() { if (auto) { auto.stop = true; auto = null; $('bAuto').textContent = 'Repaso guiado'; $('bAuto').classList.remove('on'); } }
+function stopAuto() { if (auto) { auto.stop = true; auto = null; $('bAuto').textContent = 'Iniciar repaso'; $('bAuto').classList.remove('on'); } }
 $('bAuto').onclick = async () => {
   if (auto) { stopAuto(); stopSpeak(); return; }
   if (!R) return; unlockAudio();
@@ -749,7 +752,7 @@ $('bAuto').onclick = async () => {
     if (S.voice !== 'off' && (tts || synth) && say) { await speak(say, true); await sleep(important ? 500 : 250); }
     else await sleep(important ? 3500 : 1300);
   }
-  if (!run.stop) { stopAuto(); R.summarized = true; if (S.postSummary) await speakSummary(); }
+  if (!run.stop) { R.summarized = true; if (S.postSummary) await speakSummary(); if (!run.stop && S.postSummary) { await sleep(600); const n = skills().length; for (let j = 0; j < n && !run.stop; j++) { await sayskill(j); if (S.voice === 'off' || !(tts || synth)) await sleep(4000); else await sleep(400); } } if (auto === run) stopAuto(); }
 };
 
 function renderSummary() {
@@ -760,25 +763,107 @@ function renderSummary() {
   const good = R.moves.filter(m => m.c === me && ['brilliant', 'great'].includes(m.k)).slice(0, 4);
   const ph = Object.entries(mine.pAcc || {}).filter(([, v]) => v != null);
   const jump = m => `<button class="mv-jump" data-i="${m.i + 1}">${moveNo(m.i)}. ${esc(san(m.m.san))} · ${CLS[m.k].n}</button>`;
+  const nm = c => esc(h[c === 'w' ? 'White' : 'Black'] || (c === 'w' ? 'Blancas' : 'Negras'));
+  const rows2 = ORDER.filter(k => k !== 'book' || S2.w.cnt.book + S2.b.cnt.book).map(k => `<tr><td>${CLS[k].n}</td><td class="n" style="color:${CLS[k].c}">${S2.w.cnt[k]}</td><td class="ic"><span class="dot" style="background:${CLS[k].c}">${CLS[k].s}</span></td><td class="n" style="color:${CLS[k].c}">${S2.b.cnt[k]}</td></tr>`).join('');
+  const sk = skills();
   $('sum').innerHTML = `
     <h3 style="margin-bottom:12px">Resumen de la partida</h3>
-    <div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:6px">
-      <div><div class="big">${S2.w.acc.toFixed(1)}</div><small>Precisión de ${esc(h.White || 'Blancas')}</small></div>
-      <div><div class="big">${S2.b.acc.toFixed(1)}</div><small>Precisión de ${esc(h.Black || 'Negras')}</small></div>
-    </div>
-    <p style="color:var(--mute);font-size:14px;margin:0 0 10px">Nivel de juego estimado en esta partida: ${R.me ? 'tú' : (me === 'w' ? 'blancas' : 'negras')} ≈ ${estRating(mine.acc)} (orientativo)</p>
-    <table><thead><tr><th></th><th>Blancas</th><th>Negras</th></tr></thead><tbody>${rows}</tbody></table>
-    <h3 style="margin:18px 0 8px">Por fases</h3>
-    ${ph.map(([k, v]) => `<div style="margin-bottom:8px">${k[0].toUpperCase() + k.slice(1)} · <b>${v.toFixed(0)}</b><div class="bar"><i style="width:${v}%"></i></div></div>`).join('')}
+    <table class="ov"><thead><tr><th></th><th>${nm('w')}${R.me === 'w' ? ' <small>(tú)</small>' : ''}</th><th></th><th>${nm('b')}${R.me === 'b' ? ' <small>(tú)</small>' : ''}</th></tr></thead><tbody>
+      <tr><td>Precisión</td><td><span class="box w">${S2.w.acc.toFixed(1)}</span></td><td></td><td><span class="box b">${S2.b.acc.toFixed(1)}</span></td></tr>
+      ${rows2}
+      <tr class="sep"><td>Nivel de juego</td><td><span class="box w">${estRating(S2.w.acc)}</span></td><td></td><td><span class="box b">${estRating(S2.b.acc)}</span></td></tr>
+    </tbody></table>
+    <small style="color:var(--mute)">El nivel de juego es una estimación de cómo jugó cada uno en esta partida, no su ELO real.</small>
+    <h3 style="margin:18px 0 8px">Habilidades${R.me ? '' : ' de ' + (me === 'w' ? 'blancas' : 'negras')}</h3>
+    <div class="skills">${sk.map((k, j) => `<button class="skill" data-sk="${j}"><span class="si">${k.icon}</span><span class="st"><b>${k.name}</b><small>${k.label}</small></span>${k.score != null ? `<span class="sb"><i style="width:${k.score}%;background:${k.col}"></i></span>` : '<span class="sb"></span>'}<span class="sg">›</span></button>`).join('')}</div>
+    <div class="acts" style="margin-top:8px"><button id="bSkills">Repasar habilidades con ${esc(P().name)}</button></div>
     ${key.length ? `<h3 style="margin:18px 0 8px">Momentos clave para repasar</h3><div class="acts">${key.map(jump).join('')}</div>` : ''}
     ${good.length ? `<h3 style="margin:18px 0 8px">Tus mejores momentos</h3><div class="acts">${good.map(jump).join('')}</div>` : ''}
     <h3 style="margin:18px 0 8px">Qué practicar</h3>
     <ul class="tips">${adviceFor(mine).map(t => `<li>${t}</li>`).join('')}</ul>
     <div class="acts"><button id="bSumSpeak" class="pri">Escuchar resumen</button>${sample ? '<button id="bSumAI">Resumen con IA</button>' : ''}</div><div class="ai" id="sumAI"></div>`;
   document.querySelectorAll('.mv-jump').forEach(b => b.onclick = () => { stopAuto(); show(+b.dataset.i, false); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  document.querySelectorAll('.skill').forEach(b => b.onclick = () => { stopAuto(); sayskill(+b.dataset.sk); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('bSkills').onclick = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); skillTour(); };
   $('bSumSpeak').onclick = () => { stopAuto(); speakSummary(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   if (sample) $('bSumAI').onclick = summaryAI;
 }
+/* ----- titular y habilidades (como el resumen avanzado de chess.com) ----- */
+function matFor(fen, c) { const d = materialDiff(fen); return c === 'w' ? d : -d; }
+function headline() {
+  const me = R.me || 'w', mine = !!R.me, res = R.h.Result, p = P();
+  const won = (res === '1-0' && me === 'w') || (res === '0-1' && me === 'b'), lost = (res === '1-0' && me === 'b') || (res === '0-1' && me === 'w');
+  const T = mine ? { you: 'Tú', g: 'ganaste', y: 'tu' } : { you: me === 'w' ? 'Las blancas' : 'Las negras', g: 'ganaron', y: 'su' };
+  const lastSan = R.moves.length ? R.moves[R.moves.length - 1].m.san : '';
+  const wins = R.pos.map(x => forC(x.s, me)); const minW = Math.min(...wins.slice(0, -1));
+  // primera vez que se gana material de forma duradera
+  let gain = -1; for (let i = 1; i < R.fens.length; i++) { if (matFor(R.fens[i], me) >= 3 && R.fens.slice(i).every(f => matFor(f, me) >= 2)) { gain = i; break; } }
+  const st = R.stats[me];
+  if (won && minW < 25) return `${pick(['¡Qué remontada!', '¡Nunca te rindas!'], R.moves.length)} La partida estaba perdida y aun así ${T.g}.`;
+  if (won && gain > 0 && gain < R.fens.length * 0.5) return `¡Boom! ${mine ? 'Ganaste' : T.you + ' ganaron'} material pronto, en la jugada ${moveNo(gain - 1)}, y ${mine ? 'llevaste' : 'llevaron'} la partida a la victoria.`;
+  if (won && /#$/.test(lastSan)) return `¡Jaque mate! ${mine ? 'Remataste' : 'Remataron'} la partida con ${san(lastSan)}.`;
+  if (won) return st.acc >= 85 ? `Victoria muy limpia: ${mine ? 'jugaste' : 'jugaron'} con precisión de principio a fin.` : `${mine ? '¡Ganaste!' : T.you + ' ganaron.'} No fue perfecta, pero ${mine ? 'aprovechaste' : 'aprovecharon'} los errores del rival.`;
+  const first = R.moves.find(m => m.c === me && ['blunder', 'mistake'].includes(m.k));
+  if (lost && first) return `Un descuido en la jugada ${moveNo(first.i)} (${san(first.m.san)}) cambió la partida. Vamos a ver qué pasó.`;
+  if (lost) return `${mine ? 'Perdiste' : T.you + ' perdieron'}, pero sin errores graves: el rival jugó muy bien.`;
+  if (res === '1/2-1/2') return 'Partida igualada que terminó en tablas.';
+  return `${mine ? 'Tu' : 'La'} precisión fue de ${st.acc.toFixed(1)}. ${pick(p.good, R.moves.length)}`;
+}
+function grade(v) { return v == null ? { label: 'Sin datos', col: '#777' } : v >= 90 ? { label: 'Excelente', col: 'var(--best)' } : v >= 80 ? { label: 'Muy bien', col: '#7fb04a' } : v >= 65 ? { label: 'Bien', col: '#c9b23a' } : v >= 50 ? { label: 'Mejorable', col: 'var(--mistake,#e58f2a)' } : { label: 'A practicar', col: 'var(--blunder)' }; }
+function skills() {
+  const me = R.me || 'w', st = R.stats[me], mine = R.me != null;
+  const my = R.moves.filter(m => m.c === me);
+  const tu = mine ? 'tu' : 'la', te = mine ? '' : (me === 'w' ? ' (blancas)' : ' (negras)');
+  const worstIn = ph => my.filter(m => m.phase === ph && !['book', 'forced'].includes(m.k)).sort((a, b) => b.loss - a.loss)[0];
+  const fx = m => `${moveNo(m.i)}${m.c === 'w' ? '.' : '…'} ${san(m.m.san)}`;
+  const out = [];
+  // Apertura
+  { const v = st.pAcc.apertura, book = my.filter(m => m.k === 'book').length, w = worstIn('apertura');
+    let t = v == null ? `Casi toda ${tu} apertura fue teoría.` : v >= 85 ? `Me gustó mucho cómo ${mine ? 'jugaste' : 'se jugó'} la apertura.` : v >= 65 ? 'Apertura correcta, con alguna imprecisión.' : 'La apertura costó bastante.';
+    if (book) t += ` ${mine ? 'Seguiste' : 'Siguió'} la teoría ${book} jugada${book > 1 ? 's' : ''}${R.opening ? ' de ' + R.opening : ''}.`;
+    if (w && w.loss >= 5) t += ` A mejorar: ${fx(w)}; lo mejor era ${san(w.why.bestSan || '')}${R.pos[w.i].pv ? ', ' + whyES(w.m.before, R.pos[w.i].pv, me, R.pos[w.i].s) : ''}.`;
+    else t += ' Desarrollo, centro y rey seguro: así se empieza.';
+    out.push({ name: 'Apertura', icon: '📖', score: v != null ? v : 100, text: t, at: w && w.loss >= 5 ? w.i + 1 : null }); }
+  // Táctica: oportunidades de ganar material o dar mate, y defensa ante amenazas
+  { const chances = my.filter(m => ['brilliant', 'great', 'miss'].includes(m.k) || m.why.missedMate || m.why.couldWin || (m.i > 0 && R.moves[m.i - 1].loss >= 10));
+    const found = chances.filter(m => m.loss < 2);
+    const hung = my.filter(m => ['mistake', 'blunder'].includes(m.k) && (m.why.loses || m.why.allowsMate));
+    const score = chances.length || hung.length ? Math.max(0, Math.min(100, (chances.length ? found.length / chances.length * 100 : 100) - hung.length * 12)) : null;
+    let t = chances.length ? `${mine ? 'Encontraste' : 'Se encontraron'} ${found.length} de ${chances.length} oportunidades tácticas.` : 'No hubo grandes oportunidades tácticas en esta partida.';
+    const bestT = found.sort((a, b) => b.wA - b.wB - (a.wA - a.wB))[0], miss = chances.filter(m => m.loss >= 2).sort((a, b) => b.loss - a.loss)[0];
+    if (bestT && ['brilliant', 'great'].includes(bestT.k)) t += ` Tu mejor momento: ${fx(bestT)}.`;
+    if (miss) t += ` Se escapó una en ${fx(miss)}: ${san(miss.why.bestSan || '')}${R.pos[miss.i].pv ? ', ' + whyES(miss.m.before, R.pos[miss.i].pv, me, R.pos[miss.i].s) : ''}.`;
+    if (hung.length) t += ` Además, ${hung.length === 1 ? 'una jugada dejó' : hung.length + ' jugadas dejaron'} algo sin defensa: antes de mover, revisa qué puede capturar el rival.`;
+    out.push({ name: 'Táctica', icon: '🎯', score, text: t, at: miss ? miss.i + 1 : bestT ? bestT.i + 1 : hung[0] ? hung[0].i + 1 : null }); }
+  // Estrategia: medio juego
+  { const v = st.pAcc['medio juego'], w = worstIn('medio juego'), inac = my.filter(m => m.phase === 'medio juego' && m.k === 'inaccuracy').length;
+    let t = v == null ? 'La partida casi no tuvo medio juego.' : v >= 85 ? 'Buen sentido posicional: mejoraste tus piezas sin crear debilidades.' : v >= 65 ? `Medio juego aceptable${inac ? `, con ${inac} imprecisi${inac > 1 ? 'ones' : 'ón'}` : ''}.` : 'En el medio juego se perdió el hilo.';
+    if (w && w.loss >= 5) t += ` Revisa ${fx(w)}: era mejor ${san(w.why.bestSan || '')}${R.pos[w.i].pv ? ', ' + whyES(w.m.before, R.pos[w.i].pv, me, R.pos[w.i].s) : ''}.`;
+    else if (v != null) t += ' Antes de mover, pregúntate qué pieza está peor y cómo mejorarla.';
+    out.push({ name: 'Estrategia', icon: '♟️', score: v, text: t, at: w && w.loss >= 5 ? w.i + 1 : null }); }
+  // Finales
+  { const v = st.pAcc.final, w = worstIn('final');
+    let t = v == null ? 'La partida no llegó al final.' : v >= 85 ? 'Muy buena técnica en el final.' : v >= 65 ? 'Final correcto, aunque se podía apretar más.' : 'El final necesita práctica: rey activo y peones pasados.';
+    if (w && w.loss >= 5) t += ` Revisa ${fx(w)}: lo mejor era ${san(w.why.bestSan || '')}.`;
+    out.push({ name: 'Finales', icon: '👑', score: v, text: t, at: w && w.loss >= 5 ? w.i + 1 : null }); }
+  return out.map(k => Object.assign(k, grade(k.score), k.score != null ? { score: Math.round(k.score) } : {}));
+}
+async function sayskill(j) {
+  const k = skills()[j]; if (!k) return;
+  if (k.at) show(k.at, false, { silent: true });
+  $('who').innerHTML = `<span class="cls">${k.icon} ${k.name} · ${k.label}</span>`;
+  $('say').textContent = k.text; $('ai').textContent = '';
+  await speak(k.text, true);
+}
+async function skillTour() {
+  stopAuto(); unlockAudio();
+  const run = auto = { stop: false };
+  $('bAuto').textContent = 'Pausar repaso'; $('bAuto').classList.add('on');
+  const n = skills().length;
+  for (let j = 0; j < n && !run.stop; j++) { await sayskill(j); if (S.voice === 'off' || !(tts || synth)) await sleep(4000); else await sleep(500); }
+  if (!run.stop) stopAuto();
+}
+
 function adviceFor(st) {
   const t = [], tg = st.tags || {}, c = st.cnt;
   if (tg.hang) t.push('Dejaste piezas sin defensa. Antes de cada jugada, mira qué capturas tiene tu rival después de tu movimiento.');
@@ -811,7 +896,7 @@ async function exploreMove(mv) {
   const x = classify(m, 0, b, a, 0, false);
   const bestM = b.pv && pvSan(base, b.pv, 1)[0];
   const t = x.isBest || x.k === 'best' ? `${san(m.san)} es lo que recomienda el motor. ¡Bien visto!` :
-    `${san(m.san)}: ${CLS[x.k].n.toLowerCase()}. El motor prefería ${bestM ? san(bestM.san) : '?'}${b.pv ? ', ' + whyBest(base, b.pv, m.color, b.s) : ''}. Evaluación: ${fmt(a.s)}.`;
+    `${san(m.san)}: ${CLS[x.k].n.toLowerCase()}. El motor prefería ${bestM ? san(bestM.san) : '?'}${b.pv ? ', ' + whyES(base, b.pv, m.color, b.s) : ''}. Evaluación: ${fmt(a.s)}.`;
   $('say').textContent = t;
 }
 $('bBack').onclick = () => { stopLine(); explore = null; if (mode === 'review') show(cur, false, { silent: true }); else { $('bBack').classList.add('hide'); renderLive(); } };
@@ -907,7 +992,7 @@ $('bBest').onclick = () => {
   const x = R && R.moves[cur - 1]; if (!x || !x.best) return;
   board.set(R.fens[cur - 1], { arrows: [{ from: x.best.slice(0, 2), to: x.best.slice(2, 4), c: BLUE }] });
   setEval(R.pos[cur - 1].s);
-  const why = whyBest(x.m.before, R.pos[cur - 1].pv, x.c, R.pos[cur - 1].s);
+  const why = whyES(x.m.before, R.pos[cur - 1].pv, x.c, R.pos[cur - 1].s);
   const t = `La mejor era ${san(x.why.bestSan)}${why ? ', ' + why : ''}. Línea del motor: ${x.why.bestLine.map(san).join(' ')}.`;
   $('say').textContent = t; speak(t, true);
 };

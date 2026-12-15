@@ -205,7 +205,8 @@ export function summary(moves, c) {
 }
 
 // Estimación aproximada de nivel a partir de la precisión (orientativa).
-export const estRating = acc => Math.round(Math.max(200, Math.min(2800, 200 + Math.pow(Math.max(0, acc - 40) / 60, 1.6) * 2600)) / 50) * 50;
+// Calibrada para parecerse al «Game Rating» de chess.com (p. ej. 77 → ~800, 83 → ~1050).
+export const estRating = acc => Math.round(Math.max(100, Math.min(2800, 375 + Math.pow(Math.max(0, acc - 45) / 55, 3) * 2085)) / 50) * 50;
 
 /* ================= Sonidos (madera sintetizada) ================= */
 let AC = null, MASTER = null;
