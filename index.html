@@ -62,7 +62,8 @@ main{max-width:1240px;margin:0 auto;padding:18px 16px 40px}
 .pl .av{width:38px;height:38px}
 .pl small{color:var(--mute);font-weight:400}
 .pl .sp{flex:1}
-.pl .capt{font-size:13px;color:var(--mute)}
+.pl .capt{font-size:13px;color:var(--mute);display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}.wdl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}@media(max-width:600px){.wdl{grid-template-columns:repeat(2,minmax(0,1fr))}}.wdl small{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--mute);font-weight:700;text-transform:uppercase;font-size:13px}.pct{text-transform:none;font-weight:400}.sqk{font-style:normal;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:4px;color:#fff;font-size:13px}.sqk.g{background:#5fae3c}.sqk.t{background:#8b8f97}.sqk.p{background:#d63a2f}
+.caps{display:flex;align-items:center;gap:5px;line-height:1}.caps .cp{display:flex}.cpi{width:20px;height:20px;margin-right:-9px;flex:none}.cp .cpi:last-child{margin-right:0}.caps .adv{letter-spacing:0;font-size:13px;color:var(--ink);margin-left:4px}
 .ctrls{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
 .ctrls button{flex:1 1 auto;font-size:15px}
 .ctrls button.nav{font-size:20px}
@@ -251,6 +252,7 @@ footer{font-size:13px;color:var(--mute);text-align:center;padding:20px}
             <button id="bUndo" class="hide">Deshacer</button>
             <button id="bNextBig" class="hide next">Siguiente →</button>
             <button id="bMore" class="hide">Explicar</button>
+            <button id="bRetry" class="hide">↻ Reintentar</button>
             <button id="bBest" class="hide">Mejor</button>
             <button id="bLine" class="hide">Ver la línea</button>
             <button id="bMate" class="hide mate">Ver cómo era el mate</button>

@@ -262,9 +262,9 @@ $('colorSeg').onclick = e => { const b = e.target.closest('button'); if (!b) ret
 $('bStart').onclick = () => startGame(pickMode, BOTS.find(b => b.id === pickBot) || BOTS[1], pickColor === 'r' ? (Math.random() < .5 ? 'w' : 'b') : pickColor);
 
 /* ================= Estado de la vista de partida ================= */
-let G = null, R = null, cur = 0, lineView = null, chat = [], explore = null, auto = null;
+let G = null, R = null, cur = 0, lineView = null, chat = [], explore = null, auto = null, retry = null;
 const board = new Board($('board'), { onMove: mv => boardMove(mv), onPremove: pm => { if (G && mode !== 'review') G.premove = pm; } });
-function boardMove(mv) { if (mode === 'review') exploreMove(mv); else userMove(mv); }
+function boardMove(mv) { if (mode === 'review') (retry ? retryMove(mv) : exploreMove(mv)); else userMove(mv); }
 
 function setEval(s) {
   const p = wW(s); const fl = board.flip; const showP = fl ? 100 - p : p;
@@ -281,17 +281,41 @@ function materialDiff(fen) {
   for (const ch of fen.split(' ')[0]) { const v = V[ch.toLowerCase()]; if (v) d += ch === ch.toUpperCase() ? v : -v; }
   return d;
 }
+// Piezas que ha capturado el bando c, y su ventaja de material (como en chess.com: ♟♟♞ +3).
+function captHtml(fen, c) {
+  const START = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+  const pc = (c, t, n) => `<svg viewBox="0 0 40 40" class="cpi"><use href="#${c}${t}"/></svg>`.repeat(n);
+  const bd = fen.split(' ')[0], opp = c === 'w' ? 'b' : 'w';
+  let o = '';
+  for (const p of ['p', 'b', 'n', 'r', 'q']) { const ch = opp === 'w' ? p.toUpperCase() : p; let n = 0; for (const x of bd) if (x === ch) n++; const miss = Math.max(0, START[p] - n); if (miss) o += `<span class="cp">${pc(opp, p, miss)}</span>`; }
+  const md = materialDiff(fen) * (c === 'w' ? 1 : -1);
+  return o + (md > 0 ? `<b class="adv">+${md}</b>` : '');
+}
 function setPlayers({ w, b, wAv, bAv, wInfo = '', bInfo = '' }) {
-  const top = board.flip ? 'w' : 'b';
-  const T = top === 'w' ? [w, wAv, wInfo] : [b, bAv, bInfo], B = top === 'w' ? [b, bAv, bInfo] : [w, wAv, wInfo];
-  $('topName').innerHTML = T[0]; $('topAv').innerHTML = T[1]; $('topInfo').textContent = T[2];
-  $('botName').innerHTML = B[0]; $('botAv').innerHTML = B[1]; $('botInfo').textContent = B[2];
+  const top = board.flip ? 'w' : 'b', fen = board.fen || '';
+  const inf = (c, t) => `<span class="caps">${fen ? captHtml(fen, c) : ''}</span>${t ? `<span>${esc(t)}</span>` : ''}`;
+  const T = top === 'w' ? [w, wAv, inf('w', wInfo)] : [b, bAv, inf('b', bInfo)], B = top === 'w' ? [b, bAv, inf('b', bInfo)] : [w, wAv, inf('w', wInfo)];
+  $('topName').innerHTML = T[0]; $('topAv').innerHTML = T[1]; $('topInfo').innerHTML = T[2];
+  $('botName').innerHTML = B[0]; $('botAv').innerHTML = B[1]; $('botInfo').innerHTML = B[2];
 }
 function leaveGame() { stopAuto(); stopSpeak(); if (botEngine) botEngine.stop(); if (G) G.dead = true; }
 const fmtTime = s => s == null ? '' : s < 10 ? (Number.isInteger(s) ? s : s.toFixed(1)) + 's' : s < 60 ? Math.round(s) + 's' : Math.floor(s / 60) + 'm' + String(Math.round(s % 60)).padStart(2, '0');
 
 /* ================= Textos del entrenador ================= */
 const BLUE = '#2f86e0'; // flecha de la jugada que debiste hacer
+const RED = '#e0453a', GREEN = '#4fa83a'; // amenaza del rival / cómo castigar su error
+const PNAME = { p: 'peón', n: 'caballo', b: 'alfil', r: 'torre', q: 'dama', k: 'rey' };
+// Tras un error: la respuesta que lo castiga (flecha roja si el error es tuyo, verde si es del rival).
+function threatOf(x) {
+  if (!x || !['inaccuracy', 'mistake', 'blunder', 'miss'].includes(x.k)) return null;
+  const a = R.pos[x.i + 1]; if (!a || !a.pv || !a.pv.length || a.s.end) return null;
+  const m = pvSan(R.fens[x.i + 1], a.pv, 1)[0]; if (!m) return null;
+  if (x.k === 'inaccuracy' && !m.captured && !/[+#]/.test(m.san)) return null;
+  const mine = R.me ? x.c === R.me : true;
+  const what = m.captured ? ` y se lleva ${m.captured === 'q' ? 'la' : m.captured === 'r' ? 'la' : 'el'} ${PNAME[m.captured]}` : /#/.test(m.san) ? ': ¡jaque mate!' : /\+/.test(m.san) ? ' con jaque' : '';
+  return { m, mine, c: mine ? RED : GREEN,
+    text: mine ? `Cuidado, la flecha roja: ahora tu rival puede jugar ${san(m.san)}${what}.` : `La flecha verde muestra cómo castigarlo: ${san(m.san)}${what}.` };
+}
 const isKey = k => !['best', 'excellent', 'good', 'book', 'forced'].includes(k);
 const shortSay = (x, p) => ({ book: 'Teoría.', best: pick(p.good, x.i), excellent: pick(p.ok, x.i), good: pick(p.ok, x.i + 1), forced: 'Forzada.' }[x.k] || '');
 // x: jugada clasificada; pos: posiciones evaluadas (o null en juego); me: bando del alumno (o null)
@@ -377,10 +401,10 @@ function renderLive(animate) {
   board.premoveOk = G.view == null && !G.over && g.turn() !== G.color;
   if (G.premove && !board.premove) board.premove = G.premove;
   board.set(fen, { last, badge: c && mode === 'coach' ? CLS[c.k] : null, animate });
-  const md = materialDiff(fen), me = S.name || S.user || 'Tú', bot = G.bot;
+  const me = S.name || S.user || 'Tú', bot = G.bot;
   const botLbl = `${esc(bot.name)} <small>(${bot.elo >= 2700 ? 'Maestro' : bot.elo})</small>`;
   setPlayers({ w: G.color === 'w' ? esc(me) : botLbl, b: G.color === 'b' ? esc(me) : botLbl,
-    wAv: G.color === 'w' ? meAv() : avatar(bot, 38), bAv: G.color === 'b' ? meAv() : avatar(bot, 38), wInfo: md > 0 ? '+' + md : '', bInfo: md < 0 ? '+' + (-md) : '' });
+    wAv: G.color === 'w' ? meAv() : avatar(bot, 38), bAv: G.color === 'b' ? meAv() : avatar(bot, 38), });
   let o = '';
   hist.forEach((m, i) => {
     if (m.color === 'w') o += `<span class="n">${i / 2 + 1}.</span>`;
@@ -702,6 +726,8 @@ function show(i, withSound = true, { silent = false, short = false } = {}) {
   const x = R.moves[cur - 1];
   const arrows = [];
   if (x && !x.isBest && !['best', 'brilliant', 'great', 'forced', 'book'].includes(x.k) && x.best) arrows.push({ from: x.best.slice(0, 2), to: x.best.slice(2, 4), c: BLUE });
+  const th = threatOf(x); if (th) arrows.push({ from: th.m.from, to: th.m.to, c: th.c });
+  retry = null; $('bRetry').classList.toggle('hide', !(x && R.me && x.c === R.me && ['inaccuracy', 'mistake', 'blunder', 'miss'].includes(x.k) && x.best));
   const step = withSound && cur === prev + 1 && x;
   board.set(R.fens[cur], { last: x && x.m, arrows, badge: x && S.showIcons ? CLS[x.k] : null, animate: step ? x.m : null });
   if (step) moveSound(x.m);
@@ -714,6 +740,7 @@ function show(i, withSound = true, { silent = false, short = false } = {}) {
     $('who').innerHTML = headerFor(x, R.pos[cur].s);
     const bk = bookInfo(x.m.after);
     t = coachText(x, R.pos, R.me, bk && bk.name ? openingEs(bk.name) : R.opening, { short });
+    if (th && !short && !t.includes(san(th.m.san))) t += ' ' + th.text;
     $('say').textContent = t;
   } else { $('who').textContent = `${P().name} · ${P().tag}`; }
   R.mateInfo = reviewMate(x); setMateBtn(R.mateInfo);
@@ -928,7 +955,54 @@ async function exploreMove(mv) {
     `${san(m.san)}: ${CLS[x.k].n.toLowerCase()}. El motor prefería ${bestM ? san(bestM.san) : '?'}${b.pv ? ', ' + whyES(base, b.pv, m.color, b.s) : ''}. Evaluación: ${fmt(a.s)}.`;
   $('say').textContent = t;
 }
-$('bBack').onclick = () => { stopLine(); explore = null; if (mode === 'review') show(cur, false, { silent: true }); else { $('bBack').classList.add('hide'); renderLive(); } };
+$('bBack').onclick = () => { stopLine(); explore = null; retry = null; if (mode === 'review') show(cur, false, { silent: true }); else { $('bBack').classList.add('hide'); renderLive(); } };
+
+/* ----- Reintentar: busca tú la jugada buena (como «Repetir» en chess.com) ----- */
+$('bRetry').onclick = () => {
+  const x = R && R.moves[cur - 1]; if (!x || !x.best) return;
+  stopAuto(); stopLine(); stopSpeak(); unlockAudio();
+  explore = null; retry = { x, tries: 0 };
+  board.set(R.fens[x.i], { last: x.i > 0 ? R.moves[x.i - 1].m : null });
+  setEval(R.pos[x.i].s);
+  $('bBack').classList.remove('hide'); $('bRetry').classList.add('hide');
+  $('who').textContent = 'Reintentar · jugada ' + (Math.floor(x.i / 2) + 1);
+  const t = `Vamos otra vez. En lugar de ${san(x.m.san)}, busca una jugada mejor. Mueve tú en el tablero.`;
+  $('say').textContent = t; speak(t);
+};
+async function retryMove(mv) {
+  const rt = retry, x = rt.x, base = R.fens[x.i];
+  if (mv.promotion === 'ask') return askPromo(x.c, p => retryMove({ ...mv, promotion: p }));
+  const g = new Chess(base); if (g.turn() !== x.c) return;
+  let m; try { m = g.move({ from: mv.from, to: mv.to, promotion: mv.promotion }); } catch { return; }
+  moveSound(m); board.set(m.after, { last: m, animate: mv.dragged ? null : m });
+  const uci = m.from + m.to + (m.promotion || '');
+  let ok = uci === x.best;
+  if (!ok && uci === x.m.from + x.m.to + (x.m.promotion || '')) ok = false;
+  else if (!ok) {
+    $('say').textContent = 'Comprobando…';
+    const a = await evalPos(ana(), m.after, 12); if (retry !== rt) return;
+    const c = classify(m, 0, R.pos[x.i], a, 0, false);
+    ok = c.isBest || ['best', 'excellent', 'great', 'brilliant'].includes(c.k);
+  }
+  if (retry !== rt) return;
+  const why = whyES(base, R.pos[x.i].pv, x.c, R.pos[x.i].s);
+  let t;
+  if (ok) {
+    retry = null; play('start');
+    t = uci === x.best ? `¡Eso es! ${san(m.san)} es la mejor jugada${why ? ', ' + why : ''}.` : `¡Muy bien! ${san(m.san)} también es muy buena. La del motor era ${san(x.why.bestSan)}.`;
+    $('who').textContent = '¡Lo encontraste!';
+  } else if (++rt.tries < 2) {
+    const pc = new Chess(base).get(x.best.slice(0, 2));
+    t = `${san(m.san)} no es la mejor. Pista: mueve ${pc ? 'tu ' + PNAME[pc.type] : 'otra pieza'}. Inténtalo otra vez.`;
+    setTimeout(() => { if (retry === rt) board.set(base, { last: x.i > 0 ? R.moves[x.i - 1].m : null, arrows: [] }); }, 1100);
+  } else {
+    retry = null;
+    board.set(base, { arrows: [{ from: x.best.slice(0, 2), to: x.best.slice(2, 4), c: BLUE }] });
+    t = `Casi. La mejor era ${san(x.why.bestSan)} (la flecha azul)${why ? ', ' + why : ''}.`;
+    $('who').textContent = 'La solución';
+  }
+  $('say').textContent = t; speak(t);
+}
 
 /* ----- mostrar con flechas cómo era el mate ----- */
 const MATE_MAX = 7;
@@ -1197,8 +1271,13 @@ $('hist').onclick = async e => {
 };
 
 /* ================= Estadísticas ================= */
+let statC = 'all';
+$('stats').addEventListener('click', e => { const b = e.target.closest('[data-sc]'); if (b) { statC = b.dataset.sc; renderStats(); } });
 function renderStats() {
-  const mineOnly = games.filter(g => g.acc && g.me); const gs = [...(mineOnly.length ? mineOnly : games.filter(g => g.acc))].sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  const mineOnly = games.filter(g => g.acc && g.me); let gs = [...(mineOnly.length ? mineOnly : games.filter(g => g.acc))].sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  const seg = `<div class="seg" style="max-width:420px;margin-bottom:14px">${[['all', 'Todas'], ['w', 'Blancas'], ['b', 'Negras']].map(([k, n]) => `<button data-sc="${k}" class="${statC === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  if (statC !== 'all') gs = gs.filter(g => g.me === statC);
+  if (!gs.length && games.length) { $('stats').innerHTML = seg + '<div class="card">No hay partidas tuyas con este color todavía.</div>'; return; }
   if (!gs.length) { $('stats').innerHTML = '<div class="card">Cuando analices partidas, aquí verás tu progreso.</div>'; return; }
   const avg = gs.reduce((s, g) => s + g.acc, 0) / gs.length;
   const last10 = gs.slice(-10), avg10 = last10.reduce((s, g) => s + g.acc, 0) / last10.length;
@@ -1206,12 +1285,18 @@ function renderStats() {
   const best = gs.reduce((a, b) => (b.acc > a.acc ? b : a));
   const vsBot = {}; gs.filter(g => g.bot).forEach(g => { const r = resultFor(g); const v = vsBot[g.bot] || (vsBot[g.bot] = { G: 0, P: 0, T: 0 }); if (r) v[r]++; });
   const trend = gs.slice(-24);
-  $('stats').innerHTML = `
-    <div class="kpis">
+  const nR = res.G + res.T + res.P, pc = n => nR ? ` <span class="pct">${(n / nR * 100).toFixed(1)}%</span>` : '';
+  $('stats').innerHTML = seg + `
+    <div class="wdl">
+      <div class="card"><div class="big">${gs.length}</div><small>▦ Partidas</small></div>
+      <div class="card"><div class="big">${res.G}</div><small><i class="sqk g">+</i> Victorias${pc(res.G)}</small></div>
+      <div class="card"><div class="big">${res.T}</div><small><i class="sqk t">=</i> Tablas${pc(res.T)}</small></div>
+      <div class="card"><div class="big">${res.P}</div><small><i class="sqk p">−</i> Derrotas${pc(res.P)}</small></div>
+    </div>
+    <div class="kpis" style="margin-top:14px">
       <div class="card"><div class="big">${avg10.toFixed(1)}</div><small>Precisión media (últimas ${last10.length})</small></div>
       <div class="card"><div class="big">≈ ${estRating(avg10)}</div><small>Nivel estimado (orientativo)</small></div>
-      <div class="card"><div class="big">${gs.length}</div><small>Partidas analizadas</small></div>
-      <div class="card"><div class="big">${res.G}/${res.T}/${res.P}</div><small>Ganadas / tablas / perdidas</small></div>
+      <div class="card"><div class="big">${best.acc.toFixed(1)}</div><small>Tu mejor precisión</small></div>
     </div>
     <div class="card" style="margin-top:14px"><h3>Tu precisión, partida a partida</h3><div class="trend">${trend.map(g => `<i style="height:${Math.max(3, g.acc)}%" title="${(g.acc).toFixed(1)}"></i>`).join('')}</div><small style="color:var(--mute)">Media total: ${avg.toFixed(1)} · Mejor partida: ${esc(best.w)} vs ${esc(best.b)} (${best.acc.toFixed(1)})</small></div>
     ${Object.keys(vsBot).length ? `<div class="card" style="margin-top:14px"><h3 style="margin-bottom:8px">Contra los bots</h3><table><thead><tr><th>Bot</th><th>Ganadas</th><th>Tablas</th><th>Perdidas</th></tr></thead><tbody>${BOTS.filter(b => vsBot[b.id]).map(b => `<tr><td>${b.name} (${b.elo >= 2700 ? 'Maestro' : b.elo})</td><td>${vsBot[b.id].G}</td><td>${vsBot[b.id].T}</td><td>${vsBot[b.id].P}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
