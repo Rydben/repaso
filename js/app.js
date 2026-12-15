@@ -282,6 +282,7 @@ function leaveGame() { stopAuto(); stopSpeak(); if (botEngine) botEngine.stop();
 const fmtTime = s => s == null ? '' : s < 10 ? (Number.isInteger(s) ? s : s.toFixed(1)) + 's' : s < 60 ? Math.round(s) + 's' : Math.floor(s / 60) + 'm' + String(Math.round(s % 60)).padStart(2, '0');
 
 /* ================= Textos del entrenador ================= */
+const BLUE = '#2f86e0'; // flecha de la jugada que debiste hacer
 const isKey = k => !['best', 'excellent', 'good', 'book', 'forced'].includes(k);
 const shortSay = (x, p) => ({ book: 'Teoría.', best: pick(p.good, x.i), excellent: pick(p.ok, x.i), good: pick(p.ok, x.i + 1), forced: 'Forzada.' }[x.k] || '');
 // x: jugada clasificada; pos: posiciones evaluadas (o null en juego); me: bando del alumno (o null)
@@ -324,8 +325,8 @@ function coachText(x, pos, me, opening, { short = false } = {}) {
   if (['inaccuracy', 'mistake', 'miss', 'blunder'].includes(k)) {
     if (w.allowsMate) t.push(`Permite mate en ${w.allowsMate}: ${w.reply.slice(0, 3).map(san).join(' ')}.`);
     else if (w.loses) t.push(`El rival responde ${san(w.loses.san)} y se lleva ${PN[w.loses.captured]}.`);
-    if (w.missedMate) t.push(`¡Había mate en ${w.missedMate} con ${B}!`);
-    else if (B) t.push(`Lo mejor era ${B}${why ? ', ' + why : ''}.`);
+    if (w.missedMate) t.push(`¡Había mate en ${w.missedMate} con ${B}${pos && !short ? ' (la flecha azul)' : ''}!`);
+    else if (B) t.push(`Lo mejor era ${B}${why ? ', ' + why : ''}${pos && !short ? ' (la flecha azul)' : ''}.`);
   }
   if (pos && !short) t.push(`Evaluación: ${fmt(pos[x.i].s)} → ${fmt(pos[x.i + 1].s)}.`);
   return t.join(' ');
@@ -465,7 +466,7 @@ async function coachComment(m, ply) {
   const bk = bookInfo(m.after);
   const pos = []; pos[ply] = before; pos[ply + 1] = after;
   const txt = coachText(x, pos, G.color, bk && bk.name ? openingEs(bk.name) : '').replace(/ Evaluación:.*$/, '');
-  if (G.view == null) renderLive();
+  if (G.view == null) { renderLive(); if (['inaccuracy', 'mistake', 'miss', 'blunder'].includes(x.k) && x.best) board.set(board.fen, { last: board.last, badge: board.badge, arrows: [{ from: x.best.slice(0, 2), to: x.best.slice(2, 4), c: BLUE }] }); }
   $('who').innerHTML = `<span class="cls"><span class="dot" style="background:${CLS[x.k].c}">${CLS[x.k].s}</span>Tu jugada ${esc(san(m.san))} · ${CLS[x.k].n}</span>`;
   const opp = G.color === 'w' ? 'b' : 'w';
   G.mateInfo = x.why.missedMate && before.pv ? { fen: m.before, pv: before.pv, mover: G.color, n: x.why.missedMate, label: 'Ver cómo era tu mate' }
@@ -481,7 +482,7 @@ $('bHint').onclick = async () => {
   const e = await evalCached(G.g.fen()); if (!e.pv || !e.pv[0]) return;
   G.hints++;
   const u = e.pv[0], m = pvSan(G.g.fen(), [u])[0];
-  board.set(board.fen, { last: board.last, arrows: [{ from: u.slice(0, 2), to: u.slice(2, 4), c: 'var(--best)' }] });
+  board.set(board.fen, { last: board.last, arrows: [{ from: u.slice(0, 2), to: u.slice(2, 4), c: BLUE }] });
   const t = `Mira esta idea: ${san(m.san)}, ${whyBest(G.g.fen(), e.pv, G.color, e.s)}.`;
   $('say').textContent = t; speak(t, true);
 };
@@ -668,7 +669,7 @@ function show(i, withSound = true, { silent = false, short = false } = {}) {
   cur = Math.max(0, Math.min(R.moves.length, i));
   const x = R.moves[cur - 1];
   const arrows = [];
-  if (x && !['best', 'brilliant', 'great', 'forced', 'book'].includes(x.k) && x.best && x.loss >= 2) arrows.push({ from: x.best.slice(0, 2), to: x.best.slice(2, 4), c: 'var(--best)' });
+  if (x && !['best', 'brilliant', 'great', 'forced', 'book'].includes(x.k) && x.best && x.loss >= 2) arrows.push({ from: x.best.slice(0, 2), to: x.best.slice(2, 4), c: BLUE });
   const step = withSound && cur === prev + 1 && x;
   board.set(R.fens[cur], { last: x && x.m, arrows, badge: x && S.showIcons ? CLS[x.k] : null, animate: step ? x.m : null });
   if (step) moveSound(x.m);
@@ -843,11 +844,12 @@ async function playMate(mi) {
   if (mode !== 'review') { board.interactive = false; board.premoveOk = false; }
   $('bBack').classList.remove('hide');
   $('who').textContent = `Mate en ${mi.n} · cómo era`;
-  const col = c => c === mi.mover ? '#5fae3c' : '#d64545';
+  const moverCol = youMate === true ? BLUE : '#5fae3c', moverName = youMate === true ? 'azules' : 'verdes';
+  const col = c => c === mi.mover ? moverCol : '#d64545';
   const listTxt = k => line.map((m, j) => (j === k ? '[' + san(m.san) + ']' : san(m.san))).join('  ');
   // primero, todas las jugadas del mate a la vez, numeradas
   board.set(mi.fen, { arrows: line.map((m, j) => ({ from: m.from, to: m.to, c: col(m.color), n: j + 1 })) });
-  const intro = `Aquí ${who === 'tú' ? 'tenías' : who === 'tu rival' ? 'tu rival tenía' : who + ' tenían'} mate en ${mi.n}. ${mi.n === 1 ? 'Mira la flecha verde.' : 'Las flechas verdes son las jugadas que dan el mate y las rojas, las respuestas del rival. Vamos paso a paso.'}`;
+  const intro = `Aquí ${who === 'tú' ? 'tenías' : who === 'tu rival' ? 'tu rival tenía' : who + ' tenían'} mate en ${mi.n}. ${mi.n === 1 ? `Mira la flecha ${moverName === 'azules' ? 'azul' : 'verde'}.` : `Las flechas ${moverName} son las jugadas que dan el mate y las rojas, las respuestas del rival. Vamos paso a paso.`}`;
   $('say').textContent = intro;
   await say(intro, 3500); if (run.stop) return;
   let fen = mi.fen, prev = null;
@@ -903,7 +905,7 @@ document.addEventListener('keydown', e => {
 $('bBest').onclick = () => {
   stopAuto();
   const x = R && R.moves[cur - 1]; if (!x || !x.best) return;
-  board.set(R.fens[cur - 1], { arrows: [{ from: x.best.slice(0, 2), to: x.best.slice(2, 4), c: 'var(--best)' }] });
+  board.set(R.fens[cur - 1], { arrows: [{ from: x.best.slice(0, 2), to: x.best.slice(2, 4), c: BLUE }] });
   setEval(R.pos[cur - 1].s);
   const why = whyBest(x.m.before, R.pos[cur - 1].pv, x.c, R.pos[cur - 1].s);
   const t = `La mejor era ${san(x.why.bestSan)}${why ? ', ' + why : ''}. Línea del motor: ${x.why.bestLine.map(san).join(' ')}.`;
