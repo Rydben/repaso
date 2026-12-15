@@ -1,4 +1,4 @@
-import { Chess, Engine, Board, esc, evalPos, classify, summary, CLS, ORDER, fmt, wW, forC, pvSan, loadBook, bookInfo, openingEs, play, moveSound, sound, THEMES, estRating, whyBest, unlockAudio } from './core.js';
+import { Chess, Engine, Board, esc, evalPos, classify, summary, CLS, ORDER, fmt, wW, forC, pvSan, loadBook, bookInfo, openingEs, play, moveSound, sound, THEMES, estRating, whyBest, unlockAudio, kfOf } from './core.js';
 
 const $ = id => document.getElementById(id);
 const ls = {
@@ -464,7 +464,7 @@ async function coachComment(m, ply) {
   let prevLoss = 0;
   if (ply > 0) { const pm = G.g.history({ verbose: true })[ply - 1]; const pb = G.evals.get(pm.before), pa = G.evals.get(pm.after); if (pb && pa) { const [b1, a1] = await Promise.all([pb, pa]); prevLoss = Math.max(0, forC(b1.s, pm.color) - forC(a1.s, pm.color)); } }
   let inBook = true; const hist = G.g.history({ verbose: true }); for (let i = 0; i <= ply && i < hist.length; i++) if (!bookInfo(hist[i].after)) { inBook = false; break; }
-  const x = classify(m, ply, before, after, prevLoss, inBook);
+  const x = classify(m, ply, before, after, prevLoss, inBook, kfOf(G.bot.elo));
   G.cls[ply] = x;
   const bk = bookInfo(m.after);
   const pos = []; pos[ply] = before; pos[ply + 1] = after;
@@ -570,13 +570,14 @@ function timesFromPgn(h, fens, comments) {
   }
   return out;
 }
-function buildReview(pgn, pos, me, times = null) {
+function buildReview(pgn, pos, me, times = null, botElo = null) {
   const { h, hist, fens, comments } = parsePgn(pgn);
+  const kf = { w: kfOf(h.WhiteElo || botElo), b: kfOf(h.BlackElo || botElo) };
   let inBook = true, opening = '';
   const moves = hist.map((m, i) => {
     const bk = bookInfo(m.after); if (!bk) inBook = false; else if (bk.name) opening = bk.name;
     const prev = i > 0 ? Math.max(0, forC(pos[i - 1].s, hist[i - 1].color) - forC(pos[i].s, hist[i - 1].color)) : 0;
-    return classify(m, i, pos[i], pos[i + 1], prev, inBook && !!bk);
+    return classify(m, i, pos[i], pos[i + 1], prev, inBook && !!bk, kf[m.color]);
   });
   if (!me) me = meFromHeaders(h);
   return { pgn, h, fens, pos, moves, me, opening: openingEs(opening), times: times || timesFromPgn(h, fens, comments), stats: { w: summary(moves, 'w'), b: summary(moves, 'b') } };
@@ -601,7 +602,7 @@ async function analyzeAndOpen(pgn, { me = null, mode: md = 'analisis', bot = nul
   if (!me) me = meFromHeaders(parsed.h);
   if (!me && md === 'analisis') me = await askWho(parsed.h);
   const pos = await analyzePositions(parsed.fens, { depth, cache, progress });
-  const rv = buildReview(pgn, pos, me, times);
+  const rv = buildReview(pgn, pos, me, times, bot ? (BOTS.find(b => b.id === bot) || {}).elo : null);
   const meC = rv.me || 'w';
   const rec = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ts: Date.now(), w: rv.h.White || 'Blancas', b: rv.h.Black || 'Negras', r: rv.h.Result || '*', me: rv.me, acc: +rv.stats[meC].acc.toFixed(1), opening: rv.opening, mode: md, bot, pgn,
     pos: JSON.stringify(pos.map(p => ({ s: p.s, s2: p.s2, pv: p.pv && p.pv.slice(0, 8), n: p.n }))), times: rv.times ? JSON.stringify(rv.times) : null };
@@ -627,7 +628,7 @@ document.addEventListener('drop', async e => { e.preventDefault(); const f = e.d
 /* ================= Revisión ================= */
 function openReview(rv, rec) {
   leaveGame();
-  mode = 'review'; R = rv; R.rec = rec; cur = 0; lineView = null; chat = []; explore = null; R.summarized = false;
+  mode = 'review'; R = rv; window.__rv = rv; R.rec = rec; cur = 0; lineView = null; chat = []; explore = null; R.summarized = false;
   const botObj = rec && rec.bot ? BOTS.find(b => b.id === rec.bot) : null;
   R.bot = botObj;
   if (botObj) G = { bot: botObj, color: rv.me || 'w', dead: true, kind: rec.mode === 'coach' ? 'coach' : 'bot' };
@@ -724,7 +725,7 @@ function summaryText() {
   } else t.push('No cometiste errores graves. ¡Muy limpia!');
   const ph = Object.entries(st.pAcc || {}).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]);
   if (ph.length > 1) t.push(`Tu mejor fase fue ${ph[0][0]} y la más floja, ${ph[ph.length - 1][0]}.`);
-  const tip = adviceFor(st)[0]; if (tip && !(key && /limpia/.test(tip))) t.push('Un consejo: ' + tip[0].toLowerCase() + tip.slice(1));
+  const tip = adviceFor(st)[0]; if (tip && /limpia/.test(tip)) { if (!key) t.push('Para seguir mejorando, prueba contra un rival más fuerte.'); } else if (tip) t.push('Un consejo: ' + tip[0].toLowerCase() + tip.slice(1));
   t.push(pick(p.end, R.moves.length));
   return t.join(' ');
 }
@@ -819,7 +820,7 @@ function skills() {
   const out = [];
   // Apertura
   { const v = st.pAcc.apertura, book = my.filter(m => m.k === 'book').length, w = worstIn('apertura');
-    let t = v == null ? `Casi toda ${tu} apertura fue teoría.` : v >= 85 ? `Me gustó mucho cómo ${mine ? 'jugaste' : 'se jugó'} la apertura.` : v >= 65 ? 'Apertura correcta, con alguna imprecisión.' : 'La apertura costó bastante.';
+    let t = v == null ? `Casi toda ${tu} apertura fue teoría.` : v >= 80 ? `Me gustó mucho cómo ${mine ? 'jugaste' : 'se jugó'} la apertura.` : v >= 65 ? 'Apertura correcta, con alguna imprecisión.' : 'La apertura costó bastante.';
     if (book) t += ` ${mine ? 'Seguiste' : 'Siguió'} la teoría ${book} jugada${book > 1 ? 's' : ''}${R.opening ? ' de ' + R.opening : ''}.`;
     if (w && w.loss >= 5) t += ` A mejorar: ${fx(w)}; lo mejor era ${san(w.why.bestSan || '')}${R.pos[w.i].pv ? ', ' + whyES(w.m.before, R.pos[w.i].pv, me, R.pos[w.i].s) : ''}.`;
     else t += ' Desarrollo, centro y rey seguro: así se empieza.';
@@ -837,13 +838,13 @@ function skills() {
     out.push({ name: 'Táctica', icon: '🎯', score, text: t, at: miss ? miss.i + 1 : bestT ? bestT.i + 1 : hung[0] ? hung[0].i + 1 : null }); }
   // Estrategia: medio juego
   { const v = st.pAcc['medio juego'], w = worstIn('medio juego'), inac = my.filter(m => m.phase === 'medio juego' && m.k === 'inaccuracy').length;
-    let t = v == null ? 'La partida casi no tuvo medio juego.' : v >= 85 ? 'Buen sentido posicional: mejoraste tus piezas sin crear debilidades.' : v >= 65 ? `Medio juego aceptable${inac ? `, con ${inac} imprecisi${inac > 1 ? 'ones' : 'ón'}` : ''}.` : 'En el medio juego se perdió el hilo.';
+    let t = v == null ? 'La partida casi no tuvo medio juego.' : v >= 80 ? 'Buen sentido posicional: mejoraste tus piezas sin crear debilidades.' : v >= 65 ? `Medio juego aceptable${inac ? `, con ${inac} imprecisi${inac > 1 ? 'ones' : 'ón'}` : ''}.` : 'En el medio juego se perdió el hilo.';
     if (w && w.loss >= 5) t += ` Revisa ${fx(w)}: era mejor ${san(w.why.bestSan || '')}${R.pos[w.i].pv ? ', ' + whyES(w.m.before, R.pos[w.i].pv, me, R.pos[w.i].s) : ''}.`;
     else if (v != null) t += ' Antes de mover, pregúntate qué pieza está peor y cómo mejorarla.';
     out.push({ name: 'Estrategia', icon: '♟️', score: v, text: t, at: w && w.loss >= 5 ? w.i + 1 : null }); }
   // Finales
   { const v = st.pAcc.final, w = worstIn('final');
-    let t = v == null ? 'La partida no llegó al final.' : v >= 85 ? 'Muy buena técnica en el final.' : v >= 65 ? 'Final correcto, aunque se podía apretar más.' : 'El final necesita práctica: rey activo y peones pasados.';
+    let t = v == null ? 'La partida no llegó al final.' : v >= 80 ? 'Muy buena técnica en el final.' : v >= 65 ? 'Final correcto, aunque se podía apretar más.' : 'El final necesita práctica: rey activo y peones pasados.';
     if (w && w.loss >= 5) t += ` Revisa ${fx(w)}: lo mejor era ${san(w.why.bestSan || '')}.`;
     out.push({ name: 'Finales', icon: '👑', score: v, text: t, at: w && w.loss >= 5 ? w.i + 1 : null }); }
   return out.map(k => Object.assign(k, grade(k.score), k.score != null ? { score: Math.round(k.score) } : {}));
@@ -1081,7 +1082,7 @@ $('hist').onclick = async e => {
   try {
     await loadBook(); const pos = typeof g.pos === 'string' ? JSON.parse(g.pos) : g.pos;
     let me = g.me; if (!me) { me = meFromHeaders(parsePgn(g.pgn).h); if (me) { g.me = me; saveGame(g); } }
-    openReview(buildReview(g.pgn, pos, me, g.times ? JSON.parse(g.times) : null), g);
+    openReview(buildReview(g.pgn, pos, me, g.times ? JSON.parse(g.times) : null, g.bot ? (BOTS.find(b => b.id === g.bot) || {}).elo : null), g);
   } catch { toast('No pude abrir esa partida.'); }
 };
 

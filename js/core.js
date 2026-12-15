@@ -134,14 +134,18 @@ export const CLS = {
 export const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 
 // m: jugada verbose de chess.js; before/after: posiciones evaluadas; prevLoss: pérdida de la jugada anterior del rival; inBook
-export function classify(m, i, before, after, prevLoss, inBook) {
+// Curva por nivel: en niveles bajos una ventaja vale menos (como hace chess.com), así que las pérdidas pesan menos.
+export const kfOf = elo => { const e = +elo; return !e ? 0.9 : Math.max(0.8, Math.min(1, 0.8 + (e - 400) / 1600 * 0.2)); };
+const wK = (s, kf) => s.mate != null ? (s.mate > 0 ? 100 : s.mate < 0 ? 0 : 50) : winPct(s.cp * kf);
+const forCK = (s, c, kf) => c === 'w' ? wK(s, kf) : 100 - wK(s, kf);
+export function classify(m, i, before, after, prevLoss, inBook, kf = 0.9) {
   const c = m.color;
-  const wB = forC(before.s, c), wA = forC(after.s, c);
+  const wB = forCK(before.s, c, kf), wA = forCK(after.s, c, kf);
   const uci = m.from + m.to + (m.promotion || '');
   const best = before.pv && before.pv[0];
   const isBest = uci === best;
   const loss = isBest ? 0 : Math.max(0, wB - wA);
-  const gap = before.s2 ? wB - forC(before.s2, c) : 0;
+  const gap = before.s2 ? wB - forCK(before.s2, c, kf) : 0;
   let sac = false;
   const a = new Chess(m.after), opp = c === 'w' ? 'b' : 'w';
   const pc = a.get(m.to); const mv = pc ? VAL[pc.type] : 0; const cap = m.captured ? VAL[m.captured] : 0;
@@ -158,14 +162,14 @@ export function classify(m, i, before, after, prevLoss, inBook) {
   else if (inBook && loss < 5) k = 'book';
   else if (sac && loss < 2 && wA >= 50 && (wB < 97 || (isBest && before.s.mate != null))) k = 'brilliant';
   else if (isBest && gap >= 15 && wB < 97 && wA >= 40) k = 'great';
-  else if (isBest || loss < 0.4) k = 'best';
-  else if (prevLoss >= 10 && loss >= 8 && !(loss >= 20 && wA < 30)) k = 'miss';
-  else if (loss < 2) k = 'excellent';
+  else if (isBest || loss < 0.7) k = 'best';
+  else if (prevLoss >= 10 && loss >= 10 && !(loss >= 20 && wA < 30)) k = 'miss';
+  else if (loss < 3) k = 'excellent';
   else if (loss < 5) k = 'good';
   else if (loss < 10) k = 'inaccuracy';
   else if (loss < 20) k = 'mistake';
   else k = 'blunder';
-  const x = { i, m, c, wB, wA, loss, uci, best, isBest, k, acc: accOf(loss) };
+  const x = { i, m, c, wB, wA, loss, uci, best, isBest, k, acc: accOf(loss * (1 + (1 - kf) * 2.5)) };
   x.phase = i < 20 ? 'apertura' : material(m.before) <= 26 ? 'final' : 'medio juego';
   x.why = reasons(x, before, after);
   return x;
@@ -468,7 +472,9 @@ export function whyBest(fen, pv, c, s) {
       else {
         // ¿salva una pieza atacada?
         const b = new Chess(fen); const moved = b.get(m.from);
-        if (moved && VAL[moved.type] >= 3 && b.attackers(m.from, opp).length && !a.attackers(m.to, opp).length) out.push(`porque saca ${PNd[moved.type]} de un ataque`);
+        const minAtt = (g, sq, col) => Math.min(99, ...g.attackers(sq, col).map(x => VAL[g.get(x).type] || 99));
+        const threatened = (g, sq, col, v) => { const n = g.attackers(sq, col).length; return n && (minAtt(g, sq, col) < v || !g.attackers(sq, col === 'w' ? 'b' : 'w').length); };
+        if (moved && VAL[moved.type] >= 3 && threatened(b, m.from, opp, VAL[moved.type]) && !threatened(a, m.to, opp, VAL[moved.type])) out.push(`porque saca ${PNd[moved.type]} de un ataque y lo pone a salvo`);
         else if (['n', 'b'].includes(m.piece) && (m.from[1] === '1' || m.from[1] === '8')) out.push('porque desarrolla una pieza y prepara el enroque');
         else if (m.piece === 'p' && ['d', 'e'].includes(m.to[0])) out.push('porque lucha por el centro');
         else out.push('porque mejora tu posición sin dejar debilidades');
