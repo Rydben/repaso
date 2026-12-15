@@ -379,6 +379,13 @@ export class Board {
   }
   arrow(a, b, col, n) {
     const [x1, y1] = this.xy(a).map(v => v + 20), [x2, y2] = this.xy(b).map(v => v + 20);
+    const adx = Math.abs(x2 - x1), ady = Math.abs(y2 - y1);
+    // salto de caballo: flecha en forma de L (primero el tramo largo), como en chess.com
+    if ((adx === 80 && ady === 40) || (adx === 40 && ady === 80)) {
+      const cx = adx > ady ? x2 : x1, cy = adx > ady ? y1 : y2;
+      const ux = Math.sign(x2 - cx), uy = Math.sign(y2 - cy), ex = x2 - ux * 12, ey = y2 - uy * 12, px = -uy, py = ux;
+      return `<g opacity=".82" style="pointer-events:none"><polyline points="${x1},${y1} ${cx},${cy} ${ex},${ey}" fill="none" stroke="${col}" stroke-width="7" stroke-linejoin="miter" stroke-linecap="round"/><polygon points="${x2 - ux * 2},${y2 - uy * 2} ${ex + px * 9},${ey + py * 9} ${ex - px * 9},${ey - py * 9}" fill="${col}"/>${n ? `<circle cx="${x1}" cy="${y1}" r="7" fill="${col}" stroke="#fff" stroke-width="1"/><text x="${x1}" y="${y1 + 3}" font-size="8.5" font-weight="800" text-anchor="middle" fill="#fff">${n}</text>` : ''}</g>`;
+    }
     const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
     const ex = x2 - ux * 12, ey = y2 - uy * 12, px = -uy, py = ux;
     return `<g opacity=".82" style="pointer-events:none"><line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width="7" stroke-linecap="round"/><polygon points="${x2 - ux * 2},${y2 - uy * 2} ${ex + px * 9},${ey + py * 9} ${ex - px * 9},${ey - py * 9}" fill="${col}"/>${n ? `<circle cx="${x1}" cy="${y1}" r="7" fill="${col}" stroke="#fff" stroke-width="1"/><text x="${x1}" y="${y1 + 3}" font-size="8.5" font-weight="800" text-anchor="middle" fill="#fff">${n}</text>` : ''}</g>`;

@@ -117,6 +117,20 @@ label.f{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 
 /* historial / stats */
 .hist{display:grid;gap:10px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:6px 0 10px;overflow-x:auto}.tabs button{all:unset;cursor:pointer;padding:10px 14px;font-weight:700;color:var(--mute);border-bottom:3px solid transparent}.tabs button.on{color:var(--ink);border-color:#5fae3c}
+.hist{display:flex;flex-direction:column;gap:2px}
+.hrow3{display:grid;grid-template-columns:96px 64px minmax(0,1fr) 18px 30px 52px auto 96px auto;gap:14px;align-items:center;background:var(--card);padding:12px 14px;border-radius:6px}
+.hrow3:nth-child(even){background:var(--card2)}
+.hrow3 .tb{all:unset;cursor:pointer;display:block;line-height:0}.thumb{width:96px;height:96px;border-radius:3px}
+.hrow3 .tc{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px}.hrow3 .tc span{font-size:20px}
+.hrow3 .pl{display:flex;align-items:center;gap:6px;padding:3px 0;min-width:0}.hrow3 .pl b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hrow3 .pl small{color:var(--mute);flex:none}.hrow3 .pl .you{color:#5fae3c;font-weight:700}
+.hrow3 .sq{width:12px;height:12px;border-radius:3px;border:1px solid #777;flex:none}.hrow3 .sq.w{background:#f3f1ec}.hrow3 .sq.b{background:#1d1f24}
+.hmeta{display:block;color:var(--mute);margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.hrow3 .sc,.hrow3 .ac{display:flex;flex-direction:column;gap:12px;font-weight:700;text-align:center}.hrow3 .ac{font:700 15px Outfit;text-align:right}.hrow3 .ac .mine{color:#8fd16a}
+.hrow3 .hr{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font:800 15px Outfit;color:#fff;background:#4a4f59}.hrow3 .hr.G{background:#5fae3c}.hrow3 .hr.P{background:#d64545}.hrow3 .hr.T{background:#8a8f99}
+.hrow3 .rv{min-height:36px;font-size:14px}.hrow3 .dt{color:var(--mute);font-size:14px;text-align:right}
+.hrow3 .hb{display:flex;gap:4px}.hrow3 .hb button{all:unset;cursor:pointer;font-size:20px;padding:4px 6px;color:var(--mute)}.hrow3 .hb .fav.on{color:#e0556a}.hrow3 .hb .del{font-size:16px}
+@media (max-width:820px){.hrow3{grid-template-columns:72px minmax(0,1fr) 18px 30px 50px;gap:10px}.thumb{width:72px;height:72px}.hrow3 .tc{display:none}.hrow3 .rv,.hrow3 .dt,.hrow3 .hb{grid-row:2}.hrow3 .rv{grid-column:1/3;justify-self:start}.hrow3 .dt{grid-column:3/5}.hrow3 .hb{grid-column:5}}
 .hrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;align-items:center;background:var(--card);border-radius:14px;padding:10px 14px}
 .hrow .res{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font:800 15px Outfit;color:#fff}
 .hrow .t b{display:block}
@@ -144,6 +158,9 @@ footer{font-size:13px;color:var(--mute);text-align:center;padding:20px}
 .speaking{animation:pulse 1s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 6px #6cc3e055}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.fig{width:20px;height:20px;flex:none;margin-right:1px;vertical-align:-3px;filter:drop-shadow(0 0 .5px #000)}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}.hd .cls{font-size:15px;color:var(--ink);font-weight:600}.hmv{display:inline-flex;align-items:center}.evc{font:700 13px Outfit;padding:3px 7px;border-radius:5px;flex:none}.evc.w{background:#f3f1ec;color:#222}.evc.b{background:#1d1f24;color:#fff;border:1px solid #555}
+.acts .next{flex:1 1 100%;background:#5fae3c;border-color:#5fae3c;color:#fff;font-weight:800;font-size:16px;min-height:46px}.acts .next:hover{filter:brightness(1.08)}
 .mv .tm{display:block;font-size:10px;color:var(--mute);font-weight:400}.mv.on .tm{color:inherit;opacity:.7}
 .tg{display:flex;flex-direction:column;gap:8px;margin:6px 0 14px;font-size:14px}.tg input{margin-right:6px}
 #bMate{background:#7a3fb0;border-color:#7a3fb0;color:#fff;font-weight:700}#bMate:hover{filter:brightness(1.12)}
@@ -230,12 +247,13 @@ footer{font-size:13px;color:var(--mute);text-align:center;padding:20px}
           <div class="acts">
             <button id="bHint" class="hide">Pista</button>
             <button id="bUndo" class="hide">Deshacer</button>
-            <button id="bBest" class="hide">Ver mejor jugada</button>
+            <button id="bNextBig" class="hide next">Siguiente →</button>
+            <button id="bMore" class="hide">Explicar</button>
+            <button id="bBest" class="hide">Mejor</button>
             <button id="bLine" class="hide">Ver la línea</button>
             <button id="bMate" class="hide mate">Ver cómo era el mate</button>
             <button id="bAuto" class="hide pri">Iniciar repaso</button>
             <button id="bBack" class="hide">Volver a la partida</button>
-            <button id="bMore" class="hide">Explícamelo más</button>
             <button id="bSpeak" class="hide">Escuchar</button>
           </div>
           <form class="ask hide" id="askF"><button type="button" class="mic hide" id="bMic" aria-label="Hablar con el entrenador">Hablar</button><input id="askI" placeholder="Pregunta al entrenador"><button class="pri">Enviar</button></form>
@@ -285,6 +303,7 @@ footer{font-size:13px;color:var(--mute);text-align:center;padding:20px}
     <h2 style="font-size:36px;flex:1">Historial de partidas</h2>
     <div class="seg" id="histSeg" style="flex:0 1 380px"><button data-s="date" class="on">Por fecha</button><button data-s="best">De mejor a peor</button></div>
   </div>
+  <div class="tabs" id="histTabs"><button data-f="all" class="on">Todas</button><button data-f="fav">Favoritas</button><button data-f="analisis">Analizadas</button><button data-f="bot">Bots</button><button data-f="coach">Entrenador</button></div>
   <p id="histNote" style="color:var(--mute);margin-top:0"></p>
   <div class="hist" id="hist"></div>
 </section>
@@ -300,7 +319,7 @@ footer{font-size:13px;color:var(--mute);text-align:center;padding:20px}
   <h3 style="margin-bottom:12px">Ajustes</h3>
   <div class="row"><label class="f">Tu nombre<input id="sName" autocomplete="off"></label><label class="f">Tu usuario de chess.com o Lichess<input id="sUser" autocomplete="off"></label></div>
   <div class="row"><label class="f">Entrenador<select id="sPersona"></select></label><label class="f">Voz del entrenador<select id="sVoice"><option value="all">Habla en cada jugada</option><option value="key">Solo jugadas importantes</option><option value="off">Apagada</option></select></label></div>
-  <div class="row"><label class="f">Tablero<select id="sTheme"><option value="pizarra">Pizarra</option><option value="madera">Madera</option><option value="verde">Verde</option><option value="marmol">Mármol</option><option value="noche">Noche</option></select></label><label class="f">Notación<select id="sNota"><option value="es">Española (C, A, T, D, R)</option><option value="en">Inglesa (N, B, R, Q, K)</option></select></label></div>
+  <div class="row"><label class="f">Tablero<select id="sTheme"><option value="pizarra">Pizarra</option><option value="madera">Madera</option><option value="verde">Verde</option><option value="marmol">Mármol</option><option value="noche">Noche</option></select></label><label class="f">Notación<select id="sNota"><option value="fig">Con figuras (como chess.com)</option><option value="es">Española (C, A, T, D, R)</option><option value="en">Inglesa (N, B, R, Q, K)</option></select></label></div>
   <div class="row hide" id="sVoiceRow"><label class="f">Voz del dispositivo<select id="sVoiceName"></select></label><button type="button" id="bVoiceTest">Probar voz</button></div>
   <div class="row"><label class="f">Sonidos<select id="sSound"><option value="1">Activados</option><option value="0">Silencio</option></select></label><button type="button" id="bSoundTest">Probar sonidos</button></div>
   <div class="tg"><label><input type="checkbox" id="tEval"> Mostrar evaluación del motor en la revisión</label>
