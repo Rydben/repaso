@@ -176,7 +176,7 @@ async function loadGames() {
   if (db) {
     try {
       const snap = await Promise.race([db.collection(col()).get(), new Promise((_, r) => setTimeout(() => r(new Error('t')), 10000))]);
-      const remote = snap.docs.map(d => d.data());
+      const remote = snap.docs.map(d => { try { return JSON.parse(JSON.stringify(d.data())); } catch { return null; } }).filter(g => g && g.id && g.pgn);
       const ids = new Set(remote.map(g => g.id));
       for (const g of list) if (!ids.has(g.id)) { try { await db.doc(col() + '/' + g.id).set(g); remote.push(g); } catch {} }
       list = remote;
@@ -192,7 +192,7 @@ async function loadGames() {
     });
     try { localStorage.removeItem('rp_hist'); } catch {}
   }
-  games = list;
+  games = list.map(g => Object.isFrozen(g) ? { ...g } : g);
   ls.set('rp2_games', games.slice(0, 60));
   if (view === 'historial') renderHist();
   if (view === 'estadisticas') renderStats();
@@ -1105,10 +1105,13 @@ function histInfo(g) {
     const tc = /^(\d+)(?:\+(\d+))?$/.exec(rv.h.TimeControl || '');
     g._i = { aw: rv.stats.w.acc, ab: rv.stats.b.acc, n: Math.ceil(rv.moves.length / 2), we: rv.h.WhiteElo, be: rv.h.BlackElo, end: rv.h.Termination || '', fen: rv.fens[rv.fens.length - 1], tc: tc ? (tc[2] && +tc[2] ? `${Math.round(tc[1] / 60)} | ${tc[2]}` : +tc[1] >= 60 ? `${Math.round(tc[1] / 60)} min` : `${tc[1]} s`) : '' };
     if (g.me) g.acc = +rv.stats[g.me].acc.toFixed(1);
-  } catch { g._i = { aw: null, ab: null, n: null }; }
-  return g._i;
+  } catch { try { g._i = { aw: null, ab: null, n: null }; } catch { return { aw: null, ab: null, n: null }; } }
+  return g._i || { aw: null, ab: null, n: null };
 }
 function renderHist() {
+  try { renderHist0(); } catch (e) { console.error('hist', e); $('hist').innerHTML = '<div class="card">No pude mostrar el historial. Recarga la app; si sigue igual, avísame.</div>'; }
+}
+function renderHist0() {
   const pass = g => histFilter === 'all' || (histFilter === 'fav' ? g.fav : (g.mode || 'analisis') === histFilter);
   games.forEach(histInfo);
   const list = games.filter(pass).sort(histSort === 'best' ? (a, b) => (b.acc || 0) - (a.acc || 0) : (a, b) => (b.ts || 0) - (a.ts || 0));
@@ -1118,7 +1121,7 @@ function renderHist() {
   const END = t => /resign/i.test(t) ? 'Abandono' : /checkmate/i.test(t) ? 'Jaque mate' : /time/i.test(t) ? 'Tiempo' : /draw|stalemate|repetition|agreement/i.test(t) ? 'Tablas' : '';
   const thumb = fen => { let o = ''; const rows = fen.split(' ')[0].split('/'); for (let r = 0; r < 8; r++) { let f = 0; for (let x = 0; x < 8; x++) o += `<rect x="${x * 40}" y="${r * 40}" width="40" height="40" fill="${(x + r) % 2 ? 'var(--dk)' : 'var(--lt)'}"/>`; for (const ch of rows[r]) { if (/\d/.test(ch)) { f += +ch; continue; } o += `<use href="#${ch === ch.toUpperCase() ? 'w' : 'b'}${ch.toLowerCase()}" x="${f * 40}" y="${r * 40}"/>`; f++; } } return `<svg class="thumb" viewBox="0 0 320 320" aria-hidden="true">${o}</svg>`; };
   const TCI = { bot: '🤖', coach: '🎓', analisis: '⏱' };
-  $('hist').innerHTML = list.map((g, i) => {
+  $('hist').innerHTML = list.map((g, i) => { try {
     const r = resultFor(g), I = histInfo(g), d = new Date(g.ts || Date.now());
     const sc = g.r === '1-0' ? ['1', '0'] : g.r === '0-1' ? ['0', '1'] : g.r === '1/2-1/2' ? ['½', '½'] : ['', ''];
     const pl = (c, name, elo) => `<div class="pl"><span class="sq ${c}"></span><b>${esc(name)}</b>${elo ? `<small>(${esc(elo)})</small>` : ''}${g.me === c ? '<small class="you">tú</small>' : ''}</div>`;
@@ -1135,7 +1138,7 @@ function renderHist() {
       <span class="dt">${esc(d.toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' }))}</span>
       <span class="hb"><button class="fav ${g.fav ? 'on' : ''}" data-fav="${esc(g.id)}" aria-label="Favorita">${g.fav ? '♥' : '♡'}</button><button class="del" data-del="${esc(g.id)}" aria-label="Borrar">${delArm === g.id ? '¿Borrar?' : '🗑'}</button></span>
     </div>`;
-  }).join('');
+  } catch (e) { console.error('hist row', e); return ''; } }).join('');
 }
 $('hist').onclick = async e => {
   const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
