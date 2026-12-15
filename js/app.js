@@ -67,7 +67,7 @@ const P = () => PERSONAS[S.persona];
 // jugada en la lista: con icono de pieza (como chess.com) o con letras
 const mvHtml = s => { if (S.nota === 'fig' && /^[KQRBN]/.test(s)) return `<svg class="fig" viewBox="0 0 40 40" aria-label="${esc(san(s[0]))}"><use href="#w${s[0].toLowerCase()}"/></svg>${esc(s.slice(1))}`; return esc(san(s)); };
 // convierte las jugadas dentro de un texto (Nf6 → Cf6) si usas notación española
-const sanText = t => S.nota === 'es' ? t.replace(/\b([KQRBN])(?=[a-h1-8x])/g, c => ({ K: 'R', Q: 'D', R: 'T', B: 'A', N: 'C' }[c])) : t;
+const sanText = t => S.nota !== 'en' ? t.replace(/\b([KQRBN])(?=[a-h1-8x])/g, c => ({ K: 'R', Q: 'D', R: 'T', B: 'A', N: 'C' }[c])) : t;
 const whyES = (...a) => sanText(whyBest(...a));
 const pick = (arr, s) => arr[Math.abs(s) % arr.length];
 const PN = { p: 'el peón', n: 'el caballo', b: 'el alfil', r: 'la torre', q: 'la dama', k: 'el rey' };
