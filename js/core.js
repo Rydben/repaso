@@ -169,7 +169,20 @@ export function classify(m, i, before, after, prevLoss, inBook, kf = 0.9) {
   else if (loss < 10) k = 'inaccuracy';
   else if (loss < 20) k = 'mistake';
   else k = 'blunder';
-  const x = { i, m, c, wB, wA, loss, uci, best, isBest, k, acc: accOf(loss * (1 + (1 - kf) * 2.5)) };
+  // Tenías mate forzado y lo alargas: ya no es «la mejor» aunque sigas ganando (como en chess.com).
+  let lossX = loss, mateDelay = 0;
+  const mateFor = sc => sc && sc.mate != null && !sc.end ? (c === 'w' ? sc.mate : -sc.mate) : null;
+  const mB = mateFor(before.s), mA = mateFor(after.s);
+  if (!isBest && mB > 0 && mA > 0 && !after.s.end) {
+    mateDelay = mA - (mB - 1);
+    if (mateDelay >= 1) {
+      const RK = ['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy'];
+      const kk = mateDelay >= 3 ? 'inaccuracy' : mateDelay === 2 ? 'good' : 'excellent';
+      if (RK.indexOf(k) >= 0 && RK.indexOf(k) < RK.indexOf(kk)) k = kk;
+      lossX = Math.max(loss, mateDelay >= 3 ? 6 : mateDelay === 2 ? 3.5 : 1.5);
+    }
+  }
+  const x = { i, m, c, wB, wA, loss: lossX, uci, best, isBest, k, mateDelay, mateNow: mateDelay > 0 ? mA : 0, acc: accOf(lossX * (1 + (1 - kf) * 2.5)) };
   x.phase = i < 20 ? 'apertura' : material(m.before) <= 26 ? 'final' : 'medio juego';
   x.why = reasons(x, before, after);
   return x;
@@ -184,6 +197,7 @@ function reasons(x, before, after) {
   r.reply = reply.map(m => m.san);
   const me = x.c, good = ['best', 'great', 'brilliant', 'book', 'forced'].includes(x.k);
   if (before.s.mate != null && (me === 'w' ? before.s.mate > 0 : before.s.mate < 0) && !good) r.missedMate = Math.abs(before.s.mate);
+  if (r.missedMate && x.mateNow) r.mateStill = x.mateNow;
   if (after.s.mate != null && !after.s.end && (me === 'w' ? after.s.mate < 0 : after.s.mate > 0)
       && !(before.s.mate != null && (me === 'w' ? before.s.mate < 0 : before.s.mate > 0))) r.allowsMate = Math.abs(after.s.mate);
   if (reply[0] && reply[0].captured && VAL[reply[0].captured] >= 3) r.loses = { san: reply[0].san, captured: reply[0].captured };

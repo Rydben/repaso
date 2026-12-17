@@ -358,9 +358,11 @@ function coachText(x, pos, me, opening, { short = false } = {}) {
   if (['inaccuracy', 'mistake', 'miss', 'blunder'].includes(k)) {
     if (w.allowsMate) t.push(`Permite mate en ${w.allowsMate}: ${w.reply.slice(0, 3).map(san).join(' ')}.`);
     else if (w.loses) t.push(`El rival responde ${san(w.loses.san)} y se lleva ${PN[w.loses.captured]}.`);
-    if (w.missedMate) t.push(`¡Había mate en ${w.missedMate} con ${B}${pos && !short ? ' (la flecha azul)' : ''}!`);
+    if (w.missedMate && !w.mateStill) t.push(`¡Había mate en ${w.missedMate} con ${B}${pos && !short ? ' (la flecha azul)' : ''}!`);
+    else if (w.mateStill) {}
     else if (B) t.push(`Lo mejor era ${B}${why ? ', ' + why : ''}${pos && !short ? ' (la flecha azul)' : ''}.`);
   }
+  if (w.mateStill) t.push(`¡Había mate en ${w.missedMate} con ${B}${pos && !short ? ' (la flecha azul)' : ''}! Sigues teniendo mate, pero ahora en ${w.mateStill}${w.loses ? ` y además regalas ${PN[w.loses.captured]}` : ''}.`);
   if (pos && !short) t.push(`Evaluación: ${fmt(pos[x.i].s)} → ${fmt(pos[x.i + 1].s)}.`);
   return t.join(' ');
 }
